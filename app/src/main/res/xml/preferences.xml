@@ -269,19 +269,20 @@
             android:summary="@string/summary_enable_post_stream_toast"
             android:defaultValue="false"/>
     </PreferenceCategory>
-    <!--PreferenceCategory android:title="@string/category_help"
-        android:key="category_help">
+    <!-- 9D Mobile: help + about (GPLv3 credit and source code link are required) -->
+    <PreferenceCategory android:title="@string/category_about"
+        android:key="category_about">
         <com.limelight.preferences.WebLauncherPreference
             android:title="@string/title_setup_guide"
             android:summary="@string/summary_setup_guide"
-            url="https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide"/>
+            url="@string/nd_url_help"/>
         <com.limelight.preferences.WebLauncherPreference
-            android:title="@string/title_troubleshooting"
-            android:summary="@string/summary_troubleshooting"
-            url="https://github.com/moonlight-stream/moonlight-docs/wiki/Troubleshooting"/>
+            android:title="@string/title_about_credit"
+            android:summary="@string/summary_about_credit"
+            url="@string/nd_url_moonlight"/>
         <com.limelight.preferences.WebLauncherPreference
-            android:title="@string/title_privacy_policy"
-            android:summary="@string/summary_privacy_policy"
-            url="https://moonlight-stream.org/privacy.html"/>
-    </PreferenceCategory-->
+            android:title="@string/title_source_code"
+            android:summary="@string/summary_source_code"
+            url="@string/nd_url_source"/>
+    </PreferenceCategory>
 </PreferenceScreen>

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 
 import com.limelight.HelpActivity;
+import com.limelight.R;
 
 public class HelpLauncher {
     public static void launchUrl(Context context, String url) {
@@ -37,12 +38,13 @@ public class HelpLauncher {
         context.startActivity(i);
     }
 
+    // 9D Mobile: help points to the 9D site (URL lives in res/values/strings.xml nd_url_help)
     public static void launchSetupGuide(Context context) {
-        launchUrl(context, "https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide");
+        launchUrl(context, context.getString(R.string.nd_url_help));
     }
 
     public static void launchTroubleshooting(Context context) {
-        launchUrl(context, "https://github.com/moonlight-stream/moonlight-docs/wiki/Troubleshooting");
+        launchUrl(context, context.getString(R.string.nd_url_help));
     }
 
     public static void launchGameStreamEolFaq(Context context) {

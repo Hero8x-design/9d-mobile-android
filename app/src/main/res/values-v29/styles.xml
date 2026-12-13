@@ -1,5 +1,11 @@
 <resources>
     <style name="AppBaseTheme" parent="android:Theme.Material">
+        <!-- 9D Mobile red/gold theme -->
+        <item name="android:colorPrimary">@color/nd_red</item>
+        <item name="android:colorPrimaryDark">@color/nd_red_dark</item>
+        <item name="android:colorAccent">@color/nd_gold</item>
+        <!-- StreamBaseTheme overrides this for the stream itself -->
+        <item name="android:windowBackground">@color/nd_bg</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <!-- Avoid some systems like MIUI which break the visibility of games title -->

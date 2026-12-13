@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 9D Mobile palette (red/gold, matching the Cuu Long Tranh Ba launcher) -->
+    <color name="nd_red">#8E1B1B</color>
+    <color name="nd_red_dark">#5A0E0E</color>
+    <color name="nd_gold">#D9A441</color>
+    <color name="nd_bg">#160C0A</color>
+    <color name="nd_text">#EEE4D0</color>
+</resources>

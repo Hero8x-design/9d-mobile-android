@@ -31,7 +31,14 @@ public class WebLauncherPreference extends Preference {
             throw new IllegalStateException("WebLauncherPreference must have attributes!");
         }
 
-        url = attrs.getAttributeValue(null, "url");
+        // 9D Mobile: allow url="@string/..." so links live in one place
+        int urlRes = attrs.getAttributeResourceValue(null, "url", 0);
+        if (urlRes != 0) {
+            url = getContext().getString(urlRes);
+        }
+        else {
+            url = attrs.getAttributeValue(null, "url");
+        }
         if (url == null) {
             throw new IllegalStateException("WebLauncherPreference must have 'url' attribute!");
         }

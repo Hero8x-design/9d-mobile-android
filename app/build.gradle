@@ -104,8 +104,10 @@ android {
         minSdk 21
         targetSdk 36
 
-        versionName "12.2"
-        versionCode = 315
+        // 9D Mobile: app rieng (applicationId moi) nen danh so lai tu dau.
+        // Dua tren Moonlight 12.2 (versionCode 315).
+        versionName "1.0.0"
+        versionCode = 1
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
@@ -130,7 +132,7 @@ android {
                 }
             }
 
-            applicationId "com.limelight.root"
+            applicationId "online.ninedragons.mobile.root"
             dimension "root"
             buildConfigField "boolean", "ROOT_BUILD", "true"
         }
@@ -142,7 +144,7 @@ android {
                 }
             }
 
-            applicationId "com.limelight"
+            applicationId "online.ninedragons.mobile"
             dimension "root"
             buildConfigField "boolean", "ROOT_BUILD", "false"
         }
@@ -174,11 +176,31 @@ android {
         }
     }
 
+    // 9D Mobile: release signing. The keystore is created and kept by the owner,
+    // OUTSIDE this repo. Put its location in <repo>/keystore.properties
+    // (git-ignored): storeFile=, storePassword=, keyAlias=, keyPassword=
+    // Without that file the release APK is built unsigned.
+    def ksPropsFile = rootProject.file('keystore.properties')
+    def ksProps = new Properties()
+    if (ksPropsFile.exists()) {
+        ksPropsFile.withInputStream { ksProps.load(it) }
+    }
+    signingConfigs {
+        release {
+            if (ksPropsFile.exists()) {
+                storeFile file(ksProps['storeFile'])
+                storePassword ksProps['storePassword']
+                keyAlias ksProps['keyAlias']
+                keyPassword ksProps['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
-            resValue "string", "app_label", "Moonlight (Debug)"
-            resValue "string", "app_label_root", "Moonlight (Root Debug)"
+            resValue "string", "app_label", "9D Mobile (Debug)"
+            resValue "string", "app_label_root", "9D Mobile Root (Debug)"
         }
         release {
             // To whomever is releasing/using an APK in release mode with
@@ -210,10 +232,14 @@ android {
             // cool projects the best of luck with their efforts. All I ask
             // is to please change the applicationId before you publish.
             //
-            // TL;DR: Leave the following line alone!
-            applicationIdSuffix ".unofficial"
-            resValue "string", "app_label", "Moonlight"
-            resValue "string", "app_label_root", "Moonlight (Root)"
+            // 9D Mobile: we did exactly what is asked above and use our own
+            // applicationId (online.ninedragons.mobile), so the ".unofficial"
+            // suffix is no longer needed.
+            resValue "string", "app_label", "9D Mobile"
+            resValue "string", "app_label_root", "9D Mobile Root"
+            if (ksPropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

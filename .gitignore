@@ -45,3 +45,7 @@ app/.externalNativeBuild/
 
 # Prebuilt dependencies
 libs/
+# 9D Mobile: release keystore settings (never commit)
+keystore.properties
+*.jks
+*.keystore

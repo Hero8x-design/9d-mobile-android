@@ -3,6 +3,8 @@ package com.limelight.preferences;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Point;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.preference.PreferenceManager;
 import android.view.Display;
@@ -71,6 +73,13 @@ public class PreferenceConfiguration {
     // 9D Mobile: on-screen 9D key overlay
     public static final String NINE_D_KEYS_PREF_STRING = "checkbox_show_9d_keys";
     public static final String NINE_D_KEYS_OPACITY_PREF_STRING = "seekbar_9d_keys_opacity";
+    // 9D Mobile: play straight into Cuu Long Tranh Ba
+    public static final String NINE_D_AUTO_START_PREF_STRING = "checkbox_9d_auto_start";
+    public static final String NINE_D_FILL_PREF_STRING = "checkbox_9d_fill_screen";
+    public static final String NINE_D_AUTO_RES_PREF_STRING = "checkbox_9d_auto_resolution";
+    public static final String NINE_D_ONLY_GAME_PREF_STRING = "checkbox_9d_only_game";
+    /** uuid of the PC the 9D game was last started on (default SharedPreferences) */
+    public static final String NINE_D_LAST_PC_PREF_STRING = "9d_last_pc";
 
     static final String DEFAULT_RESOLUTION = "1280x720";
     static final String DEFAULT_FPS = "60";
@@ -114,6 +123,10 @@ public class PreferenceConfiguration {
     private static final boolean DEFAULT_GAMEPAD_MOTION_FALLBACK = false;
     public static final boolean DEFAULT_NINE_D_KEYS = true;
     public static final int DEFAULT_NINE_D_KEYS_OPACITY = 70;
+    public static final boolean DEFAULT_NINE_D_AUTO_START = true;
+    public static final boolean DEFAULT_NINE_D_FILL = true;
+    public static final boolean DEFAULT_NINE_D_AUTO_RES = true;
+    public static final boolean DEFAULT_NINE_D_ONLY_GAME = true;
 
     public static final int FRAME_PACING_MIN_LATENCY = 0;
     public static final int FRAME_PACING_BALANCED = 1;
@@ -163,6 +176,7 @@ public class PreferenceConfiguration {
     public boolean gamepadMotionSensorsFallbackToDevice;
     public boolean show9dKeys;
     public int nineDKeysOpacity;
+    public boolean nineDAutoStart, nineDFill, nineDAutoResolution, nineDOnlyGame;
 
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
@@ -211,6 +225,22 @@ public class PreferenceConfiguration {
         }
 
         return isSquarishScreen(width, height);
+    }
+
+    /** 9D Mobile: long side of the built-in screen in pixels (0 if unknown). */
+    private static int getLongScreenSide(Context context) {
+        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+        Display display = dm != null ? dm.getDisplay(Display.DEFAULT_DISPLAY) : null;
+        if (display == null) {
+            return 0;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Display.Mode mode = display.getMode();
+            return Math.max(mode.getPhysicalWidth(), mode.getPhysicalHeight());
+        }
+        Point size = new Point();
+        display.getRealSize(size);
+        return Math.max(size.x, size.y);
     }
 
     private static String convertFromLegacyResolutionString(String resString) {
@@ -615,6 +645,20 @@ public class PreferenceConfiguration {
                 context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
         config.nineDKeysOpacity = Math.max(10, Math.min(100,
                 prefs.getInt(NINE_D_KEYS_OPACITY_PREF_STRING, DEFAULT_NINE_D_KEYS_OPACITY)));
+        config.nineDAutoStart = prefs.getBoolean(NINE_D_AUTO_START_PREF_STRING, DEFAULT_NINE_D_AUTO_START);
+        config.nineDFill = prefs.getBoolean(NINE_D_FILL_PREF_STRING, DEFAULT_NINE_D_FILL);
+        config.nineDAutoResolution = prefs.getBoolean(NINE_D_AUTO_RES_PREF_STRING, DEFAULT_NINE_D_AUTO_RES);
+        config.nineDOnlyGame = prefs.getBoolean(NINE_D_ONLY_GAME_PREF_STRING, DEFAULT_NINE_D_ONLY_GAME);
+
+        if (config.nineDAutoResolution) {
+            // 16:9 like the PC monitor so the host adds no black bars; the phone crops to fill.
+            // Not "Native": a 20:9 stream would get bars inside the video.
+            String res = getLongScreenSide(context) >= 1920 ? RES_1080P : RES_720P;
+            config.width = getWidthFromResolutionString(res);
+            config.height = getHeightFromResolutionString(res);
+            config.fps = 60;
+            config.bitrate = getDefaultBitrate(res, "60");
+        }
 
         return config;
     }

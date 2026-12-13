@@ -8,6 +8,7 @@ import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.MotionEvent;
@@ -159,7 +160,7 @@ public class NineDKeyView extends View {
         if (label != null) {
             setFittedSize(label, w * 0.22f, maxTextW);
             canvas.drawText(label, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f - w * 0.04f, textPaint);
-            if (spec.hint != null && !spec.hint.isEmpty()) {
+            if (spec.hint != null && !spec.hint.isEmpty() && canDraw(spec.hint)) {
                 textPaint.setColor(active ? colorRedDark : colorGold);
                 setFittedSize(spec.hint, w * 0.14f, maxTextW * 0.8f);
                 canvas.drawText(spec.hint, cx, cy + w * 0.26f, textPaint);
@@ -169,6 +170,11 @@ public class NineDKeyView extends View {
             setFittedSize(spec.hint, w * 0.34f, maxTextW);
             canvas.drawText(spec.hint, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint);
         }
+    }
+
+    /** Symbol hints (⌨ ⛶ ⏻) are skipped when the font has no glyph for them. */
+    private boolean canDraw(String text) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || textPaint.hasGlyph(text);
     }
 
     private void setFittedSize(String text, float size, float maxWidth) {
@@ -281,6 +287,9 @@ public class NineDKeyView extends View {
                 break;
             case MENU_TOGGLE:
             case EDIT_TOGGLE:
+            case KEYBOARD_TOGGLE:
+            case FILL_TOGGLE:
+            case QUIT:
                 pressedKey = true;
                 break;
         }
@@ -315,6 +324,21 @@ public class NineDKeyView extends View {
             case EDIT_TOGGLE:
                 if (wasPressed && !cancelled) {
                     overlay.setEditing(true);
+                }
+                break;
+            case KEYBOARD_TOGGLE:
+                if (wasPressed && !cancelled) {
+                    overlay.toggleKeyboard();
+                }
+                break;
+            case FILL_TOGGLE:
+                if (wasPressed && !cancelled) {
+                    overlay.toggleFill();
+                }
+                break;
+            case QUIT:
+                if (wasPressed && !cancelled) {
+                    overlay.requestQuit();
                 }
                 break;
         }

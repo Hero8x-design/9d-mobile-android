@@ -260,6 +260,27 @@
     <string name="dialog_text_reset_9d_keys">Xóa bố cục nút 9D đã lưu?</string>
     <string name="toast_reset_9d_keys_success">Đã đặt lại nút 9D về mặc định</string>
 
+    <!-- 9D Mobile: vào thẳng game -->
+    <string name="title_checkbox_9d_auto_start">Vào thẳng game</string>
+    <string name="summary_checkbox_9d_auto_start">Mở app là tự kết nối PC và vào Cửu Long Tranh Bá luôn</string>
+    <string name="title_checkbox_9d_fill_screen">Phủ kín màn điện thoại</string>
+    <string name="summary_checkbox_9d_fill_screen">PC mở game đúng khổ màn điện thoại, hình phủ kín màn (không viền đen). Bật/tắt trong game bằng nút ⛶</string>
+    <string name="title_checkbox_9d_auto_resolution">Tự chọn độ phân giải</string>
+    <string name="summary_checkbox_9d_auto_resolution">Stream 1920x1080 (màn nhỏ thì 1280x720), 60 FPS; bỏ qua cài đặt độ phân giải, FPS và bitrate ở trên</string>
+    <string name="title_checkbox_9d_only_game">Chỉ hiện Cửu Long Tranh Bá</string>
+    <string name="summary_checkbox_9d_only_game">Ẩn các app khác của PC (Desktop, Steam…). Mục \"Xem tất cả ứng dụng\" trong menu PC vẫn hiện đủ</string>
+    <string name="nd_auto_start_not_found">Không thấy Cửu Long Tranh Bá trên PC, hãy bấm \"Chơi trên điện thoại\" trên launcher 9D ở PC</string>
+    <string name="nd_quit_title">Rời game?</string>
+    <string name="nd_quit_game">Thoát game (đóng trên PC)</string>
+    <string name="nd_quit_leave">Tạm rời (giữ game chạy)</string>
+    <string name="nd_quit_cancel">Huỷ</string>
+    <string name="nd_quit_closing">Đang đóng game trên PC…</string>
+    <string name="nd_quit_not_owner">Game này do thiết bị khác mở nên không đóng được từ đây. Hãy đóng trên PC.</string>
+    <string name="nd_quit_failed">Không đóng được game trên PC: %1$s</string>
+    <string name="nd_key_keyboard">Phím</string>
+    <string name="nd_key_fill">Đầy màn</string>
+    <string name="nd_key_exit">Kết thúc</string>
+
     <!-- 9D Mobile: ghép bằng mã QR -->
     <string name="qr_scan_button">Quét mã QR</string>
     <string name="qr_scan_prompt">Quét mã QR trên launcher 9D (nút Chơi trên điện thoại)</string>

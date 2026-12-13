@@ -8,10 +8,23 @@ import android.view.SurfaceView;
 
 public class StreamView extends SurfaceView {
     private double desiredAspectRatio;
+    // 9D Mobile: crop to fill instead of letterboxing (the view gets larger than its parent)
+    private boolean fillMode;
     private InputCallbacks inputCallbacks;
 
     public void setDesiredAspectRatio(double aspectRatio) {
         this.desiredAspectRatio = aspectRatio;
+    }
+
+    public void setFillMode(boolean fill) {
+        if (fillMode != fill) {
+            fillMode = fill;
+            requestLayout();
+        }
+    }
+
+    public boolean isFillMode() {
+        return fillMode;
     }
 
     public void setInputCallbacks(InputCallbacks callbacks) {
@@ -47,7 +60,16 @@ public class StreamView extends SurfaceView {
         int heightSize = MeasureSpec.getSize(heightMeasureSpec);
 
         int measuredHeight, measuredWidth;
-        if (widthSize > heightSize * desiredAspectRatio) {
+        if (fillMode) {
+            // Cover the whole parent; the centered parent crops the overflow evenly
+            if (widthSize > heightSize * desiredAspectRatio) {
+                measuredWidth = widthSize;
+                measuredHeight = (int)(measuredWidth / desiredAspectRatio);
+            } else {
+                measuredHeight = heightSize;
+                measuredWidth = (int)(measuredHeight * desiredAspectRatio);
+            }
+        } else if (widthSize > heightSize * desiredAspectRatio) {
             measuredHeight = heightSize;
             measuredWidth = (int)(measuredHeight * desiredAspectRatio);
         } else {

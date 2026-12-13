@@ -18,4 +18,13 @@ public interface NineDKeySink {
     void mouseMove(short dx, short dy);
 
     void scroll(byte clicks);
+
+    /** Shows / hides the Android soft keyboard */
+    void toggleKeyboard();
+
+    /** Switches the video between crop-to-fill and letterbox (saved) */
+    void toggleFill();
+
+    /** Opens the quit / leave dialog */
+    void requestQuit();
 }

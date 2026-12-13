@@ -2,6 +2,8 @@ package com.limelight;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
@@ -33,7 +35,10 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.preference.PreferenceManager;
 import android.view.ContextMenu;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -77,6 +82,26 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     public final static String UUID_EXTRA = "UUID";
     public final static String NEW_PAIR_EXTRA = "NewPair";
     public final static String SHOW_HIDDEN_APPS_EXTRA = "ShowHiddenApps";
+    // 9D Mobile: name of an app to start as soon as the live app list has it
+    public final static String EXTRA_AUTO_START = "online.ninedragons.AutoStart";
+    public final static String NINE_D_APP_NAME = "Cửu Long Tranh Bá";
+    private static final long AUTO_START_TIMEOUT_MS = 10000;
+
+    /** App to start once it shows up in the app list from the network (set on the UI thread) */
+    private volatile String autoStartName;
+    private boolean onlyNineDGame;
+    /** rawAppList the PC object already had when this screen opened (not fetched for us) */
+    private volatile String staleRawAppList;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final Runnable autoStartTimeout = new Runnable() {
+        @Override
+        public void run() {
+            if (autoStartName != null) {
+                autoStartName = null;
+                Toast.makeText(AppView.this, R.string.nd_auto_start_not_found, Toast.LENGTH_LONG).show();
+            }
+        }
+    };
 
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private final ServiceConnection serviceConnection = new ServiceConnection() {
@@ -97,6 +122,9 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                         finish();
                         return;
                     }
+
+                    // 9D Mobile: a list fetched before this screen opened may be outdated
+                    staleRawAppList = computer.rawAppList;
 
                     // Add a launcher shortcut for this PC (forced, since this is user interaction)
                     shortcutHelper.createAppViewShortcut(computer, true, getIntent().getBooleanExtra(NEW_PAIR_EXTRA, false));
@@ -229,6 +257,14 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                     return;
                 }
 
+                // 9D Mobile: auto start only from the live list (before the "same as cache"
+                // check below), never from the cache: app ids change when apps.json changes
+                // (each fetch stores a new String, so identity tells a fresh list from an old one)
+                if (details.rawAppList != null && details.rawAppList != staleRawAppList &&
+                        autoStartName != null) {
+                    tryAutoStart(details.rawAppList);
+                }
+
                 // App list is the same or empty
                 if (details.rawAppList == null || details.rawAppList.equals(lastRawApplist)) {
 
@@ -303,6 +339,21 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         showHiddenApps = getIntent().getBooleanExtra(SHOW_HIDDEN_APPS_EXTRA, false);
         uuidString = getIntent().getStringExtra(UUID_EXTRA);
 
+        // 9D Mobile: auto start request (only once: removed from the intent, kept across recreation)
+        if (savedInstanceState != null) {
+            autoStartName = savedInstanceState.getString(EXTRA_AUTO_START);
+        }
+        else {
+            autoStartName = getIntent().getStringExtra(EXTRA_AUTO_START);
+            getIntent().removeExtra(EXTRA_AUTO_START);
+        }
+        if (autoStartName != null) {
+            uiHandler.postDelayed(autoStartTimeout, AUTO_START_TIMEOUT_MS);
+        }
+        onlyNineDGame = PreferenceManager.getDefaultSharedPreferences(this).getBoolean(
+                PreferenceConfiguration.NINE_D_ONLY_GAME_PREF_STRING,
+                PreferenceConfiguration.DEFAULT_NINE_D_ONLY_GAME);
+
         SharedPreferences hiddenAppsPrefs = getSharedPreferences(HIDDEN_APPS_PREF_FILENAME, MODE_PRIVATE);
         for (String hiddenAppIdStr : hiddenAppsPrefs.getStringSet(uuidString, new HashSet<String>())) {
             hiddenAppIds.add(Integer.parseInt(hiddenAppIdStr));
@@ -358,8 +409,16 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(EXTRA_AUTO_START, autoStartName);
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+
+        uiHandler.removeCallbacks(autoStartTimeout);
 
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
@@ -543,7 +602,9 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         });
     }
 
-    private void updateUiWithAppList(final List<NvApp> appList) {
+    private void updateUiWithAppList(List<NvApp> fullAppList) {
+        // 9D Mobile: only the 9D game in the grid (unless the PC has none of it)
+        final List<NvApp> appList = filterNineDApps(fullAppList);
         AppView.this.runOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -636,13 +697,87 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 if (lastRunningAppId != 0) {
                     openContextMenu(arg1);
                 } else {
-                    ServerHelper.doStart(AppView.this, app.app, computer, managerBinder);
+                    startApp(app.app);
                 }
             }
         });
         UiHelper.applyStatusBarPadding(listView);
         registerForContextMenu(listView);
         listView.requestFocus();
+    }
+
+    // 9D Mobile: auto start + 9D-only grid
+
+    /** Same app name, ignoring case and Unicode composition (Vietnamese accents). */
+    public static boolean isSameAppName(String a, String b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        return Normalizer.normalize(a.trim(), Normalizer.Form.NFC)
+                .equalsIgnoreCase(Normalizer.normalize(b.trim(), Normalizer.Form.NFC));
+    }
+
+    private List<NvApp> filterNineDApps(List<NvApp> list) {
+        if (!onlyNineDGame || showHiddenApps) {
+            return list;
+        }
+        List<NvApp> nineD = new ArrayList<>();
+        for (NvApp app : list) {
+            if (isSameAppName(app.getAppName(), NINE_D_APP_NAME)) {
+                nineD.add(app);
+            }
+        }
+        // Old PC setup without the 9D entry: show everything rather than an empty grid
+        return nineD.isEmpty() ? list : nineD;
+    }
+
+    /** Called off the UI thread with a fresh app list from the PC. */
+    private void tryAutoStart(String rawAppList) {
+        final String wanted = autoStartName;
+        if (wanted == null) {
+            return;
+        }
+
+        NvApp match = null;
+        try {
+            for (NvApp app : NvHTTP.getAppListByReader(new StringReader(rawAppList))) {
+                if (isSameAppName(app.getAppName(), wanted)) {
+                    match = app;
+                    break;
+                }
+            }
+        } catch (XmlPullParserException | IOException e) {
+            e.printStackTrace();
+            return;
+        }
+        if (match == null) {
+            // Not there (yet): the timeout tells the user
+            return;
+        }
+
+        final NvApp app = match;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (autoStartName == null || !inForeground || isFinishing() || managerBinder == null) {
+                    return;
+                }
+                autoStartName = null;
+                uiHandler.removeCallbacks(autoStartTimeout);
+                LimeLog.info("9D auto start: " + app.getAppName() + " (" + app.getAppId() + ")");
+                // NvConnection resumes it if it is running, or quits another app first
+                startApp(app);
+            }
+        });
+    }
+
+    private void startApp(NvApp app) {
+        if (computer != null && isSameAppName(app.getAppName(), NINE_D_APP_NAME)) {
+            PreferenceManager.getDefaultSharedPreferences(this).edit()
+                    .putString(PreferenceConfiguration.NINE_D_LAST_PC_PREF_STRING, computer.uuid)
+                    .apply();
+        }
+        ServerHelper.doStart(AppView.this, app, computer, managerBinder);
     }
 
     public static class AppObject {

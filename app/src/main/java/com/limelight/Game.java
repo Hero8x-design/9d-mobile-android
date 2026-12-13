@@ -23,6 +23,7 @@ import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.NvConnectionListener;
 import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.HostHttpResponseException;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.input.ControllerPacket;
@@ -42,10 +43,12 @@ import com.limelight.utils.UiHelper;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PictureInPictureParams;
 import android.app.Service;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
@@ -62,6 +65,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
+import android.preference.PreferenceManager;
+import android.util.DisplayMetrics;
 import android.util.Rational;
 import android.view.Display;
 import android.view.InputDevice;
@@ -75,13 +80,17 @@ import android.view.View.OnGenericMotionListener;
 import android.view.View.OnSystemUiVisibilityChangeListener;
 import android.view.View.OnTouchListener;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.xmlpull.v1.XmlPullParserException;
+
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.security.cert.CertificateException;
@@ -117,6 +126,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private VirtualController virtualController;
     // 9D Mobile: on-screen 9D keys
     private NineDKeyOverlay nineDOverlay;
+    // 9D Mobile: host details kept for "quit game on the PC"
+    private String quitHost, quitUniqueId;
+    private int quitPort, quitHttpsPort;
+    private X509Certificate quitServerCert;
+    private AlertDialog quitDialog;
+    private boolean quittingOnPc;
 
     private PreferenceConfiguration prefConfig;
     private SharedPreferences tombstonePrefs;
@@ -227,9 +242,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Enter landscape unless we're on a square screen
         setPreferredOrientationForCurrentDisplay();
 
-        if (prefConfig.stretchVideo || shouldIgnoreInsetsForResolution(prefConfig.width, prefConfig.height)) {
+        if (prefConfig.stretchVideo || prefConfig.nineDFill ||
+                shouldIgnoreInsetsForResolution(prefConfig.width, prefConfig.height)) {
             // Allow the activity to layout under notches if the fill-screen option
             // was turned on by the user or it's a full-screen native resolution
+            // (9D Mobile: also for the 9D crop-to-fill mode)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 getWindow().getAttributes().layoutInDisplayCutoutMode =
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
@@ -320,6 +337,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         int httpsPort = Game.this.getIntent().getIntExtra(EXTRA_HTTPS_PORT, 0); // 0 is treated as unknown
         int appId = Game.this.getIntent().getIntExtra(EXTRA_APP_ID, StreamConfiguration.INVALID_APP_ID);
         String uniqueId = Game.this.getIntent().getStringExtra(EXTRA_UNIQUEID);
+        quitHost = host;
+        quitPort = port;
+        quitHttpsPort = httpsPort;
+        quitUniqueId = uniqueId;
         boolean appSupportsHdr = Game.this.getIntent().getBooleanExtra(EXTRA_APP_HDR, false);
         byte[] derCertData = Game.this.getIntent().getByteArrayExtra(EXTRA_SERVER_CERT);
 
@@ -334,6 +355,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         } catch (CertificateException e) {
             e.printStackTrace();
         }
+        quitServerCert = serverCert;
 
         if (appId == StreamConfiguration.INVALID_APP_ID) {
             finish();
@@ -484,6 +506,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setColorSpace(decoderRenderer.getPreferredColorSpace())
                 .setColorRange(decoderRenderer.getPreferredColorRange())
                 .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
+                .setClientAspectMilli(isNineDFillActive() ? getScreenAspectMilli() : 0)
                 .build();
 
         // Initialize the connection
@@ -657,12 +680,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @TargetApi(Build.VERSION_CODES.O)
     private PictureInPictureParams getPictureInPictureParams(boolean autoEnter) {
+        // 9D Mobile: in fill mode the StreamView is larger than its parent, keep the hint on screen
+        Rect sourceRect = new Rect(streamView.getLeft(), streamView.getTop(),
+                streamView.getRight(), streamView.getBottom());
+        View streamParent = (View) streamView.getParent();
+        if (streamParent != null && streamParent.getWidth() > 0 && streamParent.getHeight() > 0) {
+            sourceRect.intersect(0, 0, streamParent.getWidth(), streamParent.getHeight());
+        }
+
         PictureInPictureParams.Builder builder =
                 new PictureInPictureParams.Builder()
                         .setAspectRatio(new Rational(prefConfig.width, prefConfig.height))
-                        .setSourceRectHint(new Rect(
-                                streamView.getLeft(), streamView.getTop(),
-                                streamView.getRight(), streamView.getBottom()));
+                        .setSourceRectHint(sourceRect);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(autoEnter);
@@ -989,6 +1018,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         else {
             // Set the surface to scale based on the aspect ratio of the stream
             streamView.setDesiredAspectRatio((double)prefConfig.width / (double)prefConfig.height);
+
+            // 9D Mobile: crop to fill; the PC draws the game in a band of the phone's shape
+            streamView.setFillMode(isNineDFillActive());
         }
 
         // Set the desired refresh rate that will get passed into setFrameRate() later
@@ -1066,6 +1098,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onDestroy() {
+        // 9D Mobile: do not leak the quit dialog window
+        if (quitDialog != null) {
+            quitDialog.dismiss();
+            quitDialog = null;
+        }
+
         super.onDestroy();
 
         if (controllerHandler != null) {
@@ -1541,8 +1579,32 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void toggleKeyboard() {
         LimeLog.info("Toggling keyboard overlay");
-        InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        final InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+
+        // 9D Mobile: toggleSoftInput() is deprecated since API 31 and may do nothing there.
+        // If the keyboard was hidden and is still hidden a moment later, show it directly.
+        final boolean wasVisible = isImeVisible();
         inputManager.toggleSoftInput(0, 0);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !wasVisible) {
+            streamView.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing() && !isImeVisible()) {
+                        LimeLog.info("toggleSoftInput() did not show the keyboard, using showSoftInput()");
+                        streamView.requestFocus();
+                        inputManager.showSoftInput(streamView, 0);
+                    }
+                }
+            }, 300);
+        }
+    }
+
+    private boolean isImeVisible() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+            return insets != null && insets.isVisible(WindowInsets.Type.ime());
+        }
+        return false;
     }
 
     private byte getLiTouchTypeFromEvent(MotionEvent event) {
@@ -2789,5 +2851,155 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (conn != null) {
             conn.sendMouseScroll(clicks);
         }
+    }
+
+    @Override
+    public void toggleFill() {
+        boolean fill = !streamView.isFillMode();
+        streamView.setFillMode(fill);
+        prefConfig.nineDFill = fill;
+        PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putBoolean(PreferenceConfiguration.NINE_D_FILL_PREF_STRING, fill)
+                .apply();
+    }
+
+    @Override
+    public void requestQuit() {
+        showQuitDialog();
+    }
+
+    // 9D Mobile: crop-to-fill, quit dialog
+
+    private boolean isNineDFillActive() {
+        // Stretch already fills the screen (distorted), so it wins
+        return prefConfig.nineDFill && !prefConfig.stretchVideo;
+    }
+
+    /** 1000 * long side / short side of this window (orientation independent). */
+    private int getScreenAspectMilli() {
+        int w, h;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Rect bounds = getWindowManager().getCurrentWindowMetrics().getBounds();
+            w = bounds.width();
+            h = bounds.height();
+        }
+        else {
+            DisplayMetrics metrics = new DisplayMetrics();
+            getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+            w = metrics.widthPixels;
+            h = metrics.heightPixels;
+        }
+        int longSide = Math.max(w, h);
+        int shortSide = Math.min(w, h);
+        if (shortSide <= 0) {
+            return 0;
+        }
+        int aspectMilli = Math.round(1000f * longSide / shortSide);
+        LimeLog.info("9D screen " + w + "x" + h + ", aspect " + aspectMilli);
+        return aspectMilli;
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Back used to only disconnect; now the user chooses (Home still just disconnects)
+        showQuitDialog();
+    }
+
+    private void showQuitDialog() {
+        if (quittingOnPc || isFinishing()) {
+            return;
+        }
+        if (quitDialog != null && quitDialog.isShowing()) {
+            return;
+        }
+        if (nineDOverlay != null) {
+            nineDOverlay.releaseAll();
+        }
+
+        String[] choices = {
+                getString(R.string.nd_quit_game),
+                getString(R.string.nd_quit_leave),
+        };
+        quitDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.nd_quit_title)
+                .setItems(choices, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) {
+                            quitGameOnPc();
+                        }
+                        else {
+                            // Same as the old Back: disconnect, the game keeps running on the PC
+                            finish();
+                        }
+                    }
+                })
+                .setNegativeButton(R.string.nd_quit_cancel, null)
+                .create();
+        quitDialog.show();
+    }
+
+    /** Stops the stream, then asks the host to close the app (like "Quit" in the app list). */
+    private void quitGameOnPc() {
+        if (quittingOnPc) {
+            return;
+        }
+        quittingOnPc = true;
+
+        // The host ends the session because we asked: no error dialog for it
+        displayedFailureDialog = true;
+        if (nineDOverlay != null) {
+            nineDOverlay.releaseAll();
+        }
+
+        // Same as stopConnection(), but conn.stop() runs on the quit thread below so the
+        // cancel request cannot race the stream teardown
+        final boolean wasStreaming = connecting || connected;
+        if (wasStreaming) {
+            connecting = connected = false;
+            updatePipAutoEnter();
+            controllerHandler.stop();
+            UiHelper.notifyStreamEnded(this);
+        }
+
+        Toast.makeText(this, R.string.nd_quit_closing, Toast.LENGTH_SHORT).show();
+
+        final Context appContext = getApplicationContext();
+        new Thread() {
+            @Override
+            public void run() {
+                if (wasStreaming) {
+                    conn.stop();
+                }
+
+                String error = null;
+                try {
+                    NvHTTP http = new NvHTTP(new ComputerDetails.AddressTuple(quitHost, quitPort),
+                            quitHttpsPort, quitUniqueId, quitServerCert,
+                            PlatformBinding.getCryptoProvider(appContext));
+                    if (!http.quitApp()) {
+                        error = appContext.getString(R.string.applist_quit_fail);
+                    }
+                } catch (HostHttpResponseException e) {
+                    error = e.getErrorCode() == 599 ?
+                            appContext.getString(R.string.nd_quit_not_owner) :
+                            appContext.getString(R.string.nd_quit_failed, e.getMessage());
+                } catch (IOException | XmlPullParserException e) {
+                    e.printStackTrace();
+                    error = appContext.getString(R.string.nd_quit_failed, e.getMessage());
+                }
+
+                final String message = error;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (message != null) {
+                            Toast.makeText(appContext, message, Toast.LENGTH_LONG).show();
+                        }
+                        finish();
+                    }
+                });
+            }
+        }.start();
     }
 }

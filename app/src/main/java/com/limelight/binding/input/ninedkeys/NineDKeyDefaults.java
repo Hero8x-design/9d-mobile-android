@@ -97,6 +97,15 @@ public final class NineDKeyDefaults {
         list.add(mod(119, R.string.nd_key_qinggong, "Alt", VK_LMENU, KeyboardPacket.MODIFIER_ALT, 66, 74, 9));
         list.add(k(120, R.string.nd_key_auto, "B", 0x42, Kind.TAP, GROUP_ALWAYS, 92, 18, 10));
 
+        // Keyboard / fill / quit, left of ✎ on the top line (19%, 14%, 9% at 16:9)
+        float topStep = Math.max(5f, step);
+        list.add(k(121, R.string.nd_key_keyboard, "⌨", 0, Kind.KEYBOARD_TOGGLE, GROUP_ALWAYS,
+                EDIT_X - topStep, 1, 8));
+        list.add(k(122, R.string.nd_key_fill, "⛶", 0, Kind.FILL_TOGGLE, GROUP_ALWAYS,
+                EDIT_X - 2 * topStep, 1, 8));
+        list.add(k(123, R.string.nd_key_exit, "⏻", 0, Kind.QUIT, GROUP_ALWAYS,
+                EDIT_X - 3 * topStep, 1, 8));
+
         // Menu keys (group 1), x = menuStartX + i * step. Rows that do not fit
         // in "columns" keys wrap onto the next line (only on squarish screens).
         int[][] row1 = {

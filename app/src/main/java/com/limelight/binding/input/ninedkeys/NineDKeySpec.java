@@ -19,7 +19,13 @@ public final class NineDKeySpec {
         /** Shows / hides the group 1 keys */
         MENU_TOGGLE,
         /** Enters / leaves layout edit mode */
-        EDIT_TOGGLE
+        EDIT_TOGGLE,
+        /** Shows / hides the Android soft keyboard */
+        KEYBOARD_TOGGLE,
+        /** Switches the video between crop-to-fill and letterbox */
+        FILL_TOGGLE,
+        /** Opens the quit / leave dialog */
+        QUIT
     }
 
     /** Keys of this group are always shown */

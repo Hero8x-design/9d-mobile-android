@@ -275,6 +275,27 @@
     <string name="dialog_text_reset_9d_keys">Delete your saved 9D key layout?</string>
     <string name="toast_reset_9d_keys_success">9D keys reset to default</string>
 
+    <!-- 9D Mobile: play straight into the game -->
+    <string name="title_checkbox_9d_auto_start">Open the game directly</string>
+    <string name="summary_checkbox_9d_auto_start">When the app starts, connect to your PC and open Cửu Long Tranh Bá right away</string>
+    <string name="title_checkbox_9d_fill_screen">Fill the phone screen</string>
+    <string name="summary_checkbox_9d_fill_screen">The PC shows the game at the phone\'s shape and the picture fills the screen (no black bars). Toggle in game with the ⛶ key</string>
+    <string name="title_checkbox_9d_auto_resolution">Automatic resolution</string>
+    <string name="summary_checkbox_9d_auto_resolution">Stream 1920x1080 (or 1280x720 on smaller screens) at 60 FPS; the resolution, FPS and bitrate settings above are ignored</string>
+    <string name="title_checkbox_9d_only_game">Show only Cửu Long Tranh Bá</string>
+    <string name="summary_checkbox_9d_only_game">Hide the other PC apps (Desktop, Steam…). \"View All Apps\" in the PC menu still shows them</string>
+    <string name="nd_auto_start_not_found">Cửu Long Tranh Bá was not found on the PC. Press \"Play on phone\" in the 9D launcher on the PC</string>
+    <string name="nd_quit_title">Leave the game?</string>
+    <string name="nd_quit_game">Quit game (close it on the PC)</string>
+    <string name="nd_quit_leave">Leave for now (keep it running)</string>
+    <string name="nd_quit_cancel">Cancel</string>
+    <string name="nd_quit_closing">Closing the game on the PC…</string>
+    <string name="nd_quit_not_owner">This game was started by another device, so it cannot be closed from here. Close it on the PC.</string>
+    <string name="nd_quit_failed">Could not close the game on the PC: %1$s</string>
+    <string name="nd_key_keyboard">Keys</string>
+    <string name="nd_key_fill">Fill</string>
+    <string name="nd_key_exit">Exit</string>
+
     <!-- 9D Mobile: QR pairing -->
     <string name="qr_scan_button">Scan QR</string>
     <string name="qr_scan_prompt">Scan the QR code in the 9D launcher (\"Play on phone\" button)</string>

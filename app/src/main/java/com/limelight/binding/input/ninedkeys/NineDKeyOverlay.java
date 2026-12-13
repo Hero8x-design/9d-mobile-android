@@ -454,6 +454,20 @@ public class NineDKeyOverlay {
         applyVisibility();
     }
 
+    void toggleKeyboard() {
+        sink.toggleKeyboard();
+    }
+
+    void toggleFill() {
+        sink.toggleFill();
+    }
+
+    void requestQuit() {
+        // Nothing may stay pressed on the PC behind the dialog
+        releaseAll();
+        sink.requestQuit();
+    }
+
     void setEditing(boolean edit) {
         if (edit == editing) {
             return;

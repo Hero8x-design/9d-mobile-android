@@ -178,6 +178,27 @@
             android:positiveButtonText="@string/yes"
             android:negativeButtonText="@string/no"
             />
+        <!-- 9D Mobile: play straight into the game -->
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="checkbox_9d_auto_start"
+            android:summary="@string/summary_checkbox_9d_auto_start"
+            android:title="@string/title_checkbox_9d_auto_start" />
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="checkbox_9d_fill_screen"
+            android:summary="@string/summary_checkbox_9d_fill_screen"
+            android:title="@string/title_checkbox_9d_fill_screen" />
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="checkbox_9d_auto_resolution"
+            android:summary="@string/summary_checkbox_9d_auto_resolution"
+            android:title="@string/title_checkbox_9d_auto_resolution" />
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="checkbox_9d_only_game"
+            android:summary="@string/summary_checkbox_9d_only_game"
+            android:title="@string/title_checkbox_9d_only_game" />
         <CheckBoxPreference
             android:key="checkbox_vibrate_osc"
             android:dependency="checkbox_show_onscreen_controls"

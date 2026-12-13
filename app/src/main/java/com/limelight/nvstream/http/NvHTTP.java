@@ -791,7 +791,8 @@ public class NvHTTP {
             "&localAudioPlayMode=" + (context.streamConfig.getPlayLocalAudio() ? 1 : 0) +
             "&surroundAudioInfo=" + context.streamConfig.getAudioConfiguration().getSurroundAudioInfo() +
             "&remoteControllersBitmap=" + context.streamConfig.getAttachedGamepadMask() +
-            "&gcmap=" + context.streamConfig.getAttachedGamepadMask() +
+            "&gcmap=" + encodeGcmap(context.streamConfig.getAttachedGamepadMask(),
+                    context.isNvidiaServerSoftware ? 0 : context.streamConfig.getClientAspectMilli()) +
             "&gcpersist="+(context.streamConfig.getPersistGamepadsAfterDisconnect() ? 1 : 0) +
             MoonBridge.getLaunchUrlQueryParameters());
         if ((verb.equals("launch") && !getXmlString(xmlStr, "gamesession", true).equals("0") ||
@@ -805,6 +806,18 @@ public class NvHTTP {
         }
     }
     
+    /**
+     * 9D Mobile: Sunshine only passes gcmap to the launched command (SUNSHINE_CLIENT_GCMAP),
+     * so the phone screen aspect rides in the high bits: bit 30 = aspect present,
+     * bits 16..29 = 1000 * long side / short side. Without an aspect the plain mask is sent.
+     */
+    static int encodeGcmap(int mask, int aspectMilli) {
+        if (aspectMilli < 1000 || aspectMilli > 4000) {
+            return mask;
+        }
+        return (mask & 0xFFFF) | ((aspectMilli & 0x3FFF) << 16) | (1 << 30);
+    }
+
     public boolean quitApp() throws IOException, XmlPullParserException {
         String xmlStr = openHttpConnectionToString(httpClientLongConnectNoReadTimeout, getHttpsUrl(true), "cancel");
         if (getXmlString(xmlStr, "cancel", true).equals("0")) {

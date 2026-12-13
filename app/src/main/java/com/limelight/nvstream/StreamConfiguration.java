@@ -28,6 +28,8 @@ public class StreamConfiguration {
     private int colorRange;
     private int colorSpace;
     private boolean persistGamepadsAfterDisconnect;
+    // 9D Mobile: 1000 * long side / short side of the phone screen, 0 = not sent
+    private int clientAspectMilli;
 
     public static class Builder {
         private StreamConfiguration config = new StreamConfiguration();
@@ -128,6 +130,11 @@ public class StreamConfiguration {
             return this;
         }
 
+        public StreamConfiguration.Builder setClientAspectMilli(int aspectMilli) {
+            config.clientAspectMilli = aspectMilli;
+            return this;
+        }
+
         public StreamConfiguration build() {
             return config;
         }
@@ -220,5 +227,9 @@ public class StreamConfiguration {
 
     public int getColorSpace() {
         return colorSpace;
+    }
+
+    public int getClientAspectMilli() {
+        return clientAspectMilli;
     }
 }

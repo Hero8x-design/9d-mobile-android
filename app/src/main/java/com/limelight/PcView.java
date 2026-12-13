@@ -85,6 +85,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     /** Confirm dialog of a 9dm:// link, shown before any network contact */
     private AlertDialog qrLinkDialog;
 
+    // 9D Mobile: on a cold start, open the 9D game on the known PC by itself.
+    // Static so returning from the game never chains again in the same app run.
+    private static boolean sAutoChainDone;
+    /** Cold start with the option on, and the user has not gone anywhere else yet */
+    private boolean autoChainArmed;
+
     private RelativeLayout noPcFoundLayout;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
@@ -234,6 +240,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         // between binding to CMS and onResume()
         inForeground = true;
 
+        // 9D Mobile: auto start the game (a QR link below cancels it)
+        if (savedInstanceState == null && !sAutoChainDone) {
+            autoChainArmed = PreferenceManager.getDefaultSharedPreferences(this).getBoolean(
+                    PreferenceConfiguration.NINE_D_AUTO_START_PREF_STRING,
+                    PreferenceConfiguration.DEFAULT_NINE_D_AUTO_START);
+        }
+
         // 9D Mobile: opened from a 9dm://pair link (QrLinkActivity)
         if (savedInstanceState == null) {
             handleQrIntent(getIntent());
@@ -348,6 +361,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             qrLinkDialog = null;
         }
 
+        // 9D Mobile: leaving the app (not a rotation) allows the next launch to auto start again
+        if (isFinishing()) {
+            sAutoChainDone = false;
+        }
+
         if (managerBinder != null) {
             unbindService(serviceConnection);
         }
@@ -375,6 +393,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     @Override
     protected void onStop() {
         super.onStop();
+
+        // 9D Mobile: the user went somewhere else (settings, add PC, a PC's apps...)
+        autoChainArmed = false;
 
         Dialog.closeDialogs();
     }
@@ -665,6 +686,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
      * A link (fromLink) asks first, before the phone contacts any host.
      */
     private void handleQr(String raw, boolean fromLink) {
+        // The user is pairing: do not jump into a game on another PC
+        autoChainArmed = false;
+
         final QrPayload payload;
         try {
             payload = QrPayload.parse(raw);
@@ -910,6 +934,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     }
 
     private void doAppList(ComputerDetails computer, boolean newlyPaired, boolean showHiddenGames) {
+        doAppList(computer, newlyPaired, showHiddenGames, null);
+    }
+
+    /** @param autoStartApp app AppView starts by itself once the PC lists it, or null */
+    private void doAppList(ComputerDetails computer, boolean newlyPaired, boolean showHiddenGames,
+                           String autoStartApp) {
         if (computer.state == ComputerDetails.State.OFFLINE) {
             Toast.makeText(PcView.this, getResources().getString(R.string.error_pc_offline), Toast.LENGTH_SHORT).show();
             return;
@@ -924,7 +954,57 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         i.putExtra(AppView.UUID_EXTRA, computer.uuid);
         i.putExtra(AppView.NEW_PAIR_EXTRA, newlyPaired);
         i.putExtra(AppView.SHOW_HIDDEN_APPS_EXTRA, showHiddenGames);
+        if (autoStartApp != null) {
+            i.putExtra(AppView.EXTRA_AUTO_START, autoStartApp);
+        }
         startActivity(i);
+    }
+
+    /**
+     * 9D Mobile (UI thread): on a cold start, open the 9D game on the last used PC, or on
+     * the only paired PC that is online, as soon as it is known to be reachable.
+     */
+    private void maybeAutoChain() {
+        if (!autoChainArmed || sAutoChainDone || !inForeground || qrBusy || pendingQr != null ||
+                managerBinder == null) {
+            return;
+        }
+
+        String lastPc = PreferenceManager.getDefaultSharedPreferences(this)
+                .getString(PreferenceConfiguration.NINE_D_LAST_PC_PREF_STRING, null);
+        ComputerDetails lastMatch = null, onlyReady = null;
+        int ready = 0;
+        boolean stillPolling = false;
+        for (int i = 0; i < pcGridAdapter.getCount(); i++) {
+            ComputerDetails d = ((ComputerObject) pcGridAdapter.getItem(i)).details;
+            if (d.state == ComputerDetails.State.ONLINE && d.pairState == PairState.PAIRED) {
+                ready++;
+                onlyReady = d;
+                if (d.uuid != null && d.uuid.equals(lastPc)) {
+                    lastMatch = d;
+                }
+            }
+            else if (d.state == ComputerDetails.State.UNKNOWN) {
+                stillPolling = true;
+            }
+        }
+
+        ComputerDetails target;
+        if (lastMatch != null) {
+            target = lastMatch;
+        }
+        else if (ready == 1 && !stillPolling) {
+            target = onlyReady;
+        }
+        else {
+            // Several PCs, or still waiting for one: the user picks
+            return;
+        }
+
+        sAutoChainDone = true;
+        autoChainArmed = false;
+        LimeLog.info("9D auto start on PC " + target.name);
+        doAppList(target, false, false, AppView.NINE_D_APP_NAME);
     }
 
     @Override
@@ -1066,6 +1146,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         // Notify the view that the data has changed
         pcGridAdapter.notifyDataSetChanged();
+
+        maybeAutoChain();
     }
 
     @Override

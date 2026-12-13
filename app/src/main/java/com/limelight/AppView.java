@@ -262,7 +262,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 // (each fetch stores a new String, so identity tells a fresh list from an old one)
                 if (details.rawAppList != null && details.rawAppList != staleRawAppList &&
                         autoStartName != null) {
-                    tryAutoStart(details.rawAppList);
+                    tryAutoStart(details.rawAppList, details.runningGameId);
                 }
 
                 // App list is the same or empty
@@ -732,7 +732,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     }
 
     /** Called off the UI thread with a fresh app list from the PC. */
-    private void tryAutoStart(String rawAppList) {
+    private void tryAutoStart(String rawAppList, final int runningAppId) {
         final String wanted = autoStartName;
         if (wanted == null) {
             return;
@@ -764,8 +764,13 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 }
                 autoStartName = null;
                 uiHandler.removeCallbacks(autoStartTimeout);
+                if (runningAppId != 0 && runningAppId != app.getAppId()) {
+                    // Never quit another app (maybe another device's session) without asking: the tap does that
+                    Toast.makeText(AppView.this, R.string.nd_auto_start_other_running, Toast.LENGTH_LONG).show();
+                    return;
+                }
                 LimeLog.info("9D auto start: " + app.getAppName() + " (" + app.getAppId() + ")");
-                // NvConnection resumes it if it is running, or quits another app first
+                // NvConnection resumes it if it is running
                 startApp(app);
             }
         });

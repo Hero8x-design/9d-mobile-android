@@ -285,6 +285,7 @@
     <string name="title_checkbox_9d_only_game">Show only Cửu Long Tranh Bá</string>
     <string name="summary_checkbox_9d_only_game">Hide the other PC apps (Desktop, Steam…). \"View All Apps\" in the PC menu still shows them</string>
     <string name="nd_auto_start_not_found">Cửu Long Tranh Bá was not found on the PC. Press \"Play on phone\" in the 9D launcher on the PC</string>
+    <string name="nd_auto_start_other_running">Another app is running on the PC. Tap Cửu Long Tranh Bá to close it and start the game</string>
     <string name="nd_quit_title">Leave the game?</string>
     <string name="nd_quit_game">Quit game (close it on the PC)</string>
     <string name="nd_quit_leave">Leave for now (keep it running)</string>

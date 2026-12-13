@@ -1,0 +1,133 @@
+package com.limelight.binding.input.ninedkeys;
+
+import com.limelight.R;
+import com.limelight.nvstream.input.KeyboardPacket;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.limelight.binding.input.ninedkeys.NineDKeySpec.GROUP_ALWAYS;
+import static com.limelight.binding.input.ninedkeys.NineDKeySpec.GROUP_MENU;
+import static com.limelight.binding.input.ninedkeys.NineDKeySpec.Kind;
+
+/**
+ * 9D Mobile: default layout of the on-screen 9D keys (landscape).
+ * Values come from the design table (section 1.4): x, y in % of the overlay
+ * width/height (top-left corner), s = diameter in % of the overlay height.
+ */
+public final class NineDKeyDefaults {
+    // Windows virtual-key codes used by Cuu Long Tranh Ba
+    public static final int VK_TAB = 0x09;
+    public static final int VK_RETURN = 0x0D;
+    public static final int VK_ESCAPE = 0x1B;
+    public static final int VK_SPACE = 0x20;
+    public static final int VK_END = 0x23;
+    public static final int VK_HOME = 0x24;
+    public static final int VK_LEFT = 0x25;
+    public static final int VK_UP = 0x26;
+    public static final int VK_RIGHT = 0x27;
+    public static final int VK_DOWN = 0x28;
+    public static final int VK_F2 = 0x71;
+    public static final int VK_F5 = 0x74;
+    public static final int VK_F11 = 0x7A;
+    public static final int VK_F12 = 0x7B;
+    public static final int VK_LCONTROL = 0xA2;
+    public static final int VK_LMENU = 0xA4;   // left Alt
+    public static final int VK_OEM_3 = 0xC0;   // ` ~
+    public static final int VK_OEM_6 = 0xDD;   // ] }
+
+    public static final int ID_EDIT = 100;
+    public static final int ID_MENU = 101;
+
+    // Size of the small menu keys (fraction of the overlay height)
+    private static final float MENU_KEY_SIZE = 0.08f;
+
+    private NineDKeyDefaults() {}
+
+    private static NineDKeySpec k(int id, int labelRes, String hint, int vk, Kind kind, int group,
+                                  float xPct, float yPct, float sPct) {
+        return new NineDKeySpec(id, labelRes, hint, vk, kind, group,
+                xPct / 100f, yPct / 100f, sPct / 100f, (byte) 0);
+    }
+
+    private static NineDKeySpec mod(int id, int labelRes, String hint, int vk, byte modBit,
+                                    float xPct, float yPct, float sPct) {
+        return new NineDKeySpec(id, labelRes, hint, vk, Kind.LATCH_MOD, GROUP_ALWAYS,
+                xPct / 100f, yPct / 100f, sPct / 100f, modBit);
+    }
+
+    /**
+     * @param aspect overlay width / height, used to space the menu rows so
+     *               keys do not overlap on wide or squarish screens
+     */
+    public static List<NineDKeySpec> create(float aspect) {
+        List<NineDKeySpec> list = new ArrayList<>();
+
+        // Always visible keys
+        list.add(k(ID_EDIT, 0, "✎", 0, Kind.EDIT_TOGGLE, GROUP_ALWAYS, 24, 1, 8));
+        list.add(k(ID_MENU, 0, "☰", 0, Kind.MENU_TOGGLE, GROUP_ALWAYS, 29, 1, 8));
+        list.add(k(102, R.string.nd_key_esc, "Esc", VK_ESCAPE, Kind.TAP, GROUP_ALWAYS, 1, 16, 10));
+        list.add(k(103, R.string.nd_key_chat, "Enter", VK_RETURN, Kind.TAP, GROUP_ALWAYS, 1, 30, 10));
+        list.add(k(104, R.string.nd_key_camera, "", 0, Kind.CAMERA_STICK, GROUP_ALWAYS, 1, 46, 26));
+        list.add(k(105, R.string.nd_key_zoom_in, "Home", VK_HOME, Kind.HOLD, GROUP_ALWAYS, 14, 46, 8));
+        list.add(k(106, R.string.nd_key_zoom_out, "End", VK_END, Kind.HOLD, GROUP_ALWAYS, 14, 64, 8));
+        list.add(k(110, R.string.nd_key_pickup, "Space", VK_SPACE, Kind.TAP, GROUP_ALWAYS, 88, 72, 16));
+        list.add(k(111, R.string.nd_key_attack, "A", 0x41, Kind.TAP, GROUP_ALWAYS, 80, 82, 13));
+        list.add(k(112, 0, "1", 0x31, Kind.TAP, GROUP_ALWAYS, 73, 84, 11));
+        list.add(k(113, 0, "2", 0x32, Kind.TAP, GROUP_ALWAYS, 73, 68, 11));
+        list.add(k(114, 0, "3", 0x33, Kind.TAP, GROUP_ALWAYS, 79, 60, 11));
+        list.add(k(115, 0, "4", 0x34, Kind.TAP, GROUP_ALWAYS, 86, 52, 11));
+        list.add(k(116, 0, "5", 0x35, Kind.TAP, GROUP_ALWAYS, 92, 52, 11));
+        list.add(k(117, R.string.nd_key_pk_mode, "Tab", VK_TAB, Kind.TAP, GROUP_ALWAYS, 92, 34, 10));
+        list.add(mod(118, 0, "Ctrl", VK_LCONTROL, KeyboardPacket.MODIFIER_CTRL, 66, 88, 9));
+        list.add(mod(119, R.string.nd_key_qinggong, "Alt", VK_LMENU, KeyboardPacket.MODIFIER_ALT, 66, 74, 9));
+        list.add(k(120, R.string.nd_key_auto, "B", 0x42, Kind.TAP, GROUP_ALWAYS, 92, 18, 10));
+
+        // Menu keys (group 1), x = 34% + i * step. The design uses a 4.2% step,
+        // widened when the screen is not wide enough for 8%-high keys.
+        float step = 4.2f;
+        if (aspect > 0) {
+            step = Math.max(step, MENU_KEY_SIZE * 100f * 1.1f / aspect);
+        }
+
+        int[][] row1 = {
+                {R.string.nd_key_bag, 0x49}, {R.string.nd_key_character, 0x43},
+                {R.string.nd_key_skills, 0x53}, {R.string.nd_key_mastery, 0x44},
+                {R.string.nd_key_quests, 0x51}, {R.string.nd_key_life_skill, 0x4C},
+                {R.string.nd_key_minimap, 0x4D}, {R.string.nd_key_map, 0x4E},
+                {0, VK_F11}, {R.string.nd_key_events, 0x48},
+        };
+        String[] row1Hints = {"I", "C", "S", "D", "Q", "L", "M", "N", "F11", "H"};
+
+        int[][] row2 = {
+                {R.string.nd_key_auto_set, 0x4B}, {R.string.nd_key_auto_run, VK_OEM_6},
+                {R.string.nd_key_auto_config, 0x4A}, {R.string.nd_key_meditate, 0x50},
+                {R.string.nd_key_swap_weapon, 0x57}, {R.string.nd_key_teleport, 0x45},
+                {R.string.nd_key_buff, 0x54}, {R.string.nd_key_community, 0x56},
+                {R.string.nd_key_hide_ui, VK_F5}, {R.string.nd_key_quit_game, VK_F12},
+        };
+        String[] row2Hints = {"K", "]", "J", "P", "W", "E", "T", "V", "F5", "F12"};
+
+        int[][] row3 = {
+                {0, 0x36}, {0, 0x37}, {0, 0x38}, {0, 0x39}, {0, 0x30},
+                {R.string.nd_key_bar_swap, VK_OEM_3}, {0, VK_F2},
+        };
+        String[] row3Hints = {"6", "7", "8", "9", "0", "`", "F2"};
+
+        int id = 130;
+        id = addRow(list, id, row1, row1Hints, 1, step);
+        id = addRow(list, id, row2, row2Hints, 11, step);
+        addRow(list, id, row3, row3Hints, 21, step);
+
+        return list;
+    }
+
+    private static int addRow(List<NineDKeySpec> list, int id, int[][] keys, String[] hints,
+                              float yPct, float step) {
+        for (int i = 0; i < keys.length; i++) {
+            list.add(k(id++, keys[i][0], hints[i], keys[i][1], Kind.TAP, GROUP_MENU,
+                    34 + step * i, yPct, MENU_KEY_SIZE * 100f));
+        }
+        return id;
+    }
+}

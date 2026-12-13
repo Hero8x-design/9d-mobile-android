@@ -259,4 +259,36 @@
     <string name="summary_reset_9d_keys">Đưa tất cả nút 9D về kích thước và vị trí mặc định</string>
     <string name="dialog_text_reset_9d_keys">Xóa bố cục nút 9D đã lưu?</string>
     <string name="toast_reset_9d_keys_success">Đã đặt lại nút 9D về mặc định</string>
+
+    <!-- 9D Mobile: chữ trên nút phím 9D (ngắn, vì nút tròn nhỏ) -->
+    <string name="nd_key_esc">Thoát</string>
+    <string name="nd_key_chat">Chat</string>
+    <string name="nd_key_camera">Camera</string>
+    <string name="nd_key_zoom_in">Gần</string>
+    <string name="nd_key_zoom_out">Xa</string>
+    <string name="nd_key_pickup">Nhặt</string>
+    <string name="nd_key_attack">Đánh</string>
+    <string name="nd_key_pk_mode">Chiến/Hòa</string>
+    <string name="nd_key_qinggong">K.Công</string>
+    <string name="nd_key_auto">Auto</string>
+    <string name="nd_key_bag">Túi</string>
+    <string name="nd_key_character">N.Vật</string>
+    <string name="nd_key_skills">K.Năng</string>
+    <string name="nd_key_mastery">Ngộ ý</string>
+    <string name="nd_key_quests">N.Vụ</string>
+    <string name="nd_key_life_skill">K.N.Sống</string>
+    <string name="nd_key_minimap">B.Đồ nhỏ</string>
+    <string name="nd_key_map">B.Đồ</string>
+    <string name="nd_key_events">S.Kiện</string>
+    <string name="nd_key_auto_set">B.Auto</string>
+    <string name="nd_key_auto_run">Chạy Auto</string>
+    <string name="nd_key_auto_config">C.Đặt Auto</string>
+    <string name="nd_key_meditate">Thiền</string>
+    <string name="nd_key_swap_weapon">Đổi VK</string>
+    <string name="nd_key_teleport">D.Chuyển</string>
+    <string name="nd_key_buff">Buff</string>
+    <string name="nd_key_community">C.Đồng</string>
+    <string name="nd_key_hide_ui">Ẩn UI</string>
+    <string name="nd_key_quit_game">Thoát game</string>
+    <string name="nd_key_bar_swap">Đổi thanh</string>
 </resources>

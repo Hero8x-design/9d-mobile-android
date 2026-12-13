@@ -10,6 +10,8 @@ import com.limelight.binding.input.capture.InputCaptureProvider;
 import com.limelight.binding.input.touch.AbsoluteTouchContext;
 import com.limelight.binding.input.touch.RelativeTouchContext;
 import com.limelight.binding.input.driver.UsbDriverService;
+import com.limelight.binding.input.ninedkeys.NineDKeyOverlay;
+import com.limelight.binding.input.ninedkeys.NineDKeySink;
 import com.limelight.binding.input.evdev.EvdevListener;
 import com.limelight.binding.input.touch.TouchContext;
 import com.limelight.binding.input.virtual_controller.VirtualController;
@@ -91,7 +93,8 @@ import java.util.Locale;
 public class Game extends Activity implements SurfaceHolder.Callback,
         OnGenericMotionListener, OnTouchListener, NvConnectionListener, EvdevListener,
         OnSystemUiVisibilityChangeListener, GameGestures, StreamView.InputCallbacks,
-        PerfOverlayListener, UsbDriverService.UsbDriverStateListener, View.OnKeyListener {
+        PerfOverlayListener, UsbDriverService.UsbDriverStateListener, View.OnKeyListener,
+        NineDKeySink {
     private int lastButtonState = 0;
 
     // Only 2 touches are supported
@@ -112,6 +115,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private ControllerHandler controllerHandler;
     private KeyboardTranslator keyboardTranslator;
     private VirtualController virtualController;
+    // 9D Mobile: on-screen 9D keys
+    private NineDKeyOverlay nineDOverlay;
 
     private PreferenceConfiguration prefConfig;
     private SharedPreferences tombstonePrefs;
@@ -513,6 +518,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             virtualController.show();
         }
 
+        if (prefConfig.show9dKeys) {
+            // 9D Mobile: on-screen 9D keys, added after the OSC so they sit on top
+            nineDOverlay = new NineDKeyOverlay(this, (FrameLayout) streamView.getParent(),
+                    this, prefConfig.nineDKeysOpacity);
+            nineDOverlay.refreshLayout();
+            nineDOverlay.show();
+        }
+
         if (prefConfig.usbDriver) {
             // Start the USB driver
             bindService(new Intent(this, UsbDriverService.class),
@@ -543,7 +556,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             int desiredOrientation = Configuration.ORIENTATION_UNDEFINED;
 
             // OSC doesn't properly support portrait displays, so don't use it in portrait mode by default
-            if (prefConfig.onscreenController) {
+            // (same for the 9D keys, whose default layout is landscape)
+            if (prefConfig.onscreenController || prefConfig.show9dKeys) {
                 desiredOrientation = Configuration.ORIENTATION_LANDSCAPE;
             }
 
@@ -586,6 +600,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             virtualController.refreshLayout();
         }
 
+        if (nineDOverlay != null) {
+            nineDOverlay.refreshLayout();
+        }
+
         // Hide on-screen overlays in PiP mode
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (isInPictureInPictureMode()) {
@@ -593,6 +611,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 if (virtualController != null) {
                     virtualController.hide();
+                }
+
+                if (nineDOverlay != null) {
+                    // hide() also releases every held key
+                    nineDOverlay.hide();
                 }
 
                 performanceOverlayView.setVisibility(View.GONE);
@@ -611,6 +634,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 if (virtualController != null) {
                     virtualController.show();
+                }
+
+                if (nineDOverlay != null) {
+                    nineDOverlay.show();
                 }
 
                 if (prefConfig.enablePerfOverlay) {
@@ -745,6 +772,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // We can't guarantee the state of modifiers keys which may have
         // lifted while focus was not on us. Clear the modifier state.
         this.modifierFlags = 0;
+
+        // 9D Mobile: fingers may have lifted while we were not focused, so release the 9D keys
+        if (!hasFocus && nineDOverlay != null) {
+            nineDOverlay.releaseAll();
+        }
 
         // With Android native pointer capture, capture is lost when focus is lost,
         // so it must be requested again when focus is regained.
@@ -1039,6 +1071,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (controllerHandler != null) {
             controllerHandler.destroy();
         }
+        if (nineDOverlay != null) {
+            nineDOverlay.destroy();
+            nineDOverlay = null;
+        }
         if (keyboardTranslator != null) {
             InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
             inputManager.unregisterInputDeviceListener(keyboardTranslator);
@@ -1084,6 +1120,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         if (virtualController != null) {
             virtualController.hide();
+        }
+
+        if (nineDOverlay != null) {
+            // Releases held keys before the connection goes down
+            nineDOverlay.hide();
         }
 
         if (conn != null) {
@@ -2000,6 +2041,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     return true;
                 }
 
+                if (nineDOverlay != null && nineDOverlay.isEditing()) {
+                    // 9D Mobile: ignore stream touches while the 9D keys are being edited
+                    return true;
+                }
+
                 // If this is the parent view, we'll offset our coordinates to appear as if they
                 // are relative to the StreamView like our StreamView touch events are.
                 float xOffset, yOffset;
@@ -2262,6 +2308,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     spinner = null;
                 }
 
+                if (nineDOverlay != null) {
+                    nineDOverlay.releaseAll();
+                }
+
                 if (!displayedFailureDialog) {
                     displayedFailureDialog = true;
                     LimeLog.severe(stage + " failed: " + errorCode);
@@ -2303,6 +2353,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 // Stop processing controller input
                 controllerHandler.stop();
+
+                if (nineDOverlay != null) {
+                    nineDOverlay.releaseAll();
+                }
 
                 // Ungrab input
                 setInputGrabState(false);
@@ -2695,6 +2749,45 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return handleKeyMultiple(keyEvent);
             default:
                 return false;
+        }
+    }
+
+    // 9D Mobile: NineDKeySink, input from the on-screen 9D keys.
+    // These only queue packets in moonlight-common-c, so they are safe on the UI thread.
+
+    @Override
+    public void key(int vk, boolean down, byte modifiers) {
+        if (conn != null) {
+            // 0x8000 | VK = Windows virtual-key code, flags 0 = normalized (US layout) key
+            conn.sendKeyboardInput((short) (0x8000 | (vk & 0xFF)),
+                    down ? KeyboardPacket.KEY_DOWN : KeyboardPacket.KEY_UP,
+                    modifiers, (byte) 0);
+        }
+    }
+
+    @Override
+    public void mouseButton(byte button, boolean down) {
+        if (conn != null) {
+            if (down) {
+                conn.sendMouseButtonDown(button);
+            }
+            else {
+                conn.sendMouseButtonUp(button);
+            }
+        }
+    }
+
+    @Override
+    public void mouseMove(short dx, short dy) {
+        if (conn != null) {
+            conn.sendMouseMove(dx, dy);
+        }
+    }
+
+    @Override
+    public void scroll(byte clicks) {
+        if (conn != null) {
+            conn.sendMouseScroll(clicks);
         }
     }
 }

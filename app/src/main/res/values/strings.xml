@@ -275,6 +275,38 @@
     <string name="dialog_text_reset_9d_keys">Delete your saved 9D key layout?</string>
     <string name="toast_reset_9d_keys_success">9D keys reset to default</string>
 
+    <!-- 9D Mobile: on-screen 9D key labels (kept short, they are drawn inside small circles) -->
+    <string name="nd_key_esc">Close</string>
+    <string name="nd_key_chat">Chat</string>
+    <string name="nd_key_camera">Camera</string>
+    <string name="nd_key_zoom_in">Near</string>
+    <string name="nd_key_zoom_out">Far</string>
+    <string name="nd_key_pickup">Pick up</string>
+    <string name="nd_key_attack">Attack</string>
+    <string name="nd_key_pk_mode">PK/Peace</string>
+    <string name="nd_key_qinggong">Leap</string>
+    <string name="nd_key_auto">Auto</string>
+    <string name="nd_key_bag">Bag</string>
+    <string name="nd_key_character">Char</string>
+    <string name="nd_key_skills">Skills</string>
+    <string name="nd_key_mastery">Mastery</string>
+    <string name="nd_key_quests">Quests</string>
+    <string name="nd_key_life_skill">Life</string>
+    <string name="nd_key_minimap">Minimap</string>
+    <string name="nd_key_map">Map</string>
+    <string name="nd_key_events">Events</string>
+    <string name="nd_key_auto_set">Auto set</string>
+    <string name="nd_key_auto_run">Run auto</string>
+    <string name="nd_key_auto_config">Auto cfg</string>
+    <string name="nd_key_meditate">Meditate</string>
+    <string name="nd_key_swap_weapon">Swap wpn</string>
+    <string name="nd_key_teleport">Teleport</string>
+    <string name="nd_key_buff">Buff</string>
+    <string name="nd_key_community">Social</string>
+    <string name="nd_key_hide_ui">Hide UI</string>
+    <string name="nd_key_quit_game">Quit game</string>
+    <string name="nd_key_bar_swap">Bar swap</string>
+
     <!-- 9D Mobile: about / license -->
     <string name="category_about">About 9D Mobile</string>
     <string name="title_about_credit">Based on Moonlight (GPLv3)</string>

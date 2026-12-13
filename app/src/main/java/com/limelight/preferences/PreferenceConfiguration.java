@@ -609,7 +609,10 @@ public class PreferenceConfiguration {
         config.gamepadTouchpadAsMouse = prefs.getBoolean(GAMEPAD_TOUCHPAD_AS_MOUSE_PREF_STRING, DEFAULT_GAMEPAD_TOUCHPAD_AS_MOUSE);
         config.gamepadMotionSensors = prefs.getBoolean(GAMEPAD_MOTION_SENSORS_PREF_STRING, DEFAULT_GAMEPAD_MOTION_SENSORS);
         config.gamepadMotionSensorsFallbackToDevice = prefs.getBoolean(GAMEPAD_MOTION_FALLBACK_PREF_STRING, DEFAULT_GAMEPAD_MOTION_FALLBACK);
-        config.show9dKeys = prefs.getBoolean(NINE_D_KEYS_PREF_STRING, DEFAULT_NINE_D_KEYS);
+        // 9D keys need a touchscreen. Without one (Android TV etc.) StreamSettings hides the
+        // whole on-screen controls category, so the user could not turn the keys off there.
+        config.show9dKeys = prefs.getBoolean(NINE_D_KEYS_PREF_STRING, DEFAULT_NINE_D_KEYS) &&
+                context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
         config.nineDKeysOpacity = Math.max(10, Math.min(100,
                 prefs.getInt(NINE_D_KEYS_OPACITY_PREF_STRING, DEFAULT_NINE_D_KEYS_OPACITY)));
 

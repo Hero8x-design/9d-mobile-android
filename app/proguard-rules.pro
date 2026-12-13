@@ -23,6 +23,13 @@
 -keep class org.bouncycastle.jce.** {*;}
 -dontwarn javax.naming.**
 
+# 9D Mobile: zxing-android-embedded is pulled without its transitive deps. Its
+# IntentIntegrator / ScanContract refer to androidx.fragment / androidx.activity,
+# which this app does not ship and never calls (PcView uses ScanOptions +
+# startActivityForResult). R8 currently tolerates this, but keep it explicit.
+-dontwarn androidx.fragment.app.**
+-dontwarn androidx.activity.result.**
+
 # jMDNS
 -dontwarn javax.jmdns.impl.DNSCache
 -dontwarn org.slf4j.**

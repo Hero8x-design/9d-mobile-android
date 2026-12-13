@@ -25,7 +25,8 @@ public final class QrPayload {
     private static final int MAX_RAW_LENGTH = 2048;
     private static final int MAX_NAME_LENGTH = 64;
 
-    private static final Pattern HOST_PATTERN = Pattern.compile("[A-Za-z0-9.\\-]{1,253}");
+    private static final Pattern IPV4_PATTERN =
+            Pattern.compile("(0|[1-9]\\d{0,2})\\.(0|[1-9]\\d{0,2})\\.(0|[1-9]\\d{0,2})\\.(0|[1-9]\\d{0,2})");
     private static final Pattern PIN_PATTERN = Pattern.compile("\\d{4}");
     private static final Pattern NUMBER_PATTERN = Pattern.compile("\\d{1,9}");
 
@@ -132,7 +133,9 @@ public final class QrPayload {
         if (h != null) {
             for (String host : h.split(",")) {
                 host = host.trim();
-                if (HOST_PATTERN.matcher(host).matches() && !hosts.contains(host)) {
+                // Only LAN IPv4 literals (what the launcher puts in the code). A link can be
+                // fired by any web page, so never let it point the phone at an outside host.
+                if (isLanIPv4(host) && !hosts.contains(host)) {
                     hosts.add(host);
                     if (hosts.size() == MAX_HOSTS) {
                         break;
@@ -161,6 +164,29 @@ public final class QrPayload {
         } catch (UnsupportedEncodingException | IllegalArgumentException e) {
             throw new ParseException(Reason.INVALID, "bad escape");
         }
+    }
+
+    /**
+     * True for a dotted IPv4 literal in a private (RFC 1918), CGNAT / Tailscale (100.64/10)
+     * or link-local (169.254/16) range. Host names and public addresses are refused.
+     */
+    static boolean isLanIPv4(String host) {
+        java.util.regex.Matcher m = IPV4_PATTERN.matcher(host);
+        if (!m.matches()) {
+            return false;
+        }
+        int[] b = new int[4];
+        for (int i = 0; i < 4; i++) {
+            b[i] = Integer.parseInt(m.group(i + 1));
+            if (b[i] > 255) {
+                return false;
+            }
+        }
+        return b[0] == 10
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 100 && b[1] >= 64 && b[1] <= 127)
+                || (b[0] == 169 && b[1] == 254);
     }
 
     private static String stripControl(String s) {

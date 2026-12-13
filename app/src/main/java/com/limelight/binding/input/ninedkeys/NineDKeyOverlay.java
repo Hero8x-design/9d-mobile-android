@@ -26,9 +26,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -44,6 +46,7 @@ public class NineDKeyOverlay {
     private static final long MIN_HOLD_MS = 70;
     /** Holding Ctrl this long locks it until it is tapped again */
     private static final long CTRL_LOCK_MS = 600;
+    private static final int VK_LSHIFT = 0xA0;
 
     private final Context context;
     private final FrameLayout parent;
@@ -71,9 +74,24 @@ public class NineDKeyOverlay {
     private int editStartLeft, editStartTop, editStartSize;
     private boolean editMoved, editResizing;
 
+    /** Overlay size the current key views were built for (0 = none yet) */
+    private int builtW, builtH;
+    /** Rebuilds the keys once the overlay has really been laid out at a new size */
+    private final View.OnLayoutChangeListener parentLayoutListener;
+    private final Runnable relayoutRunnable;
+
     // Input state
     private final Set<Integer> heldVks = new LinkedHashSet<>();
-    private final List<Runnable> pendingKeyUps = new ArrayList<>();
+    /** Delayed KEY_UP of a short tap, by VK (at most one per VK) */
+    private final Map<Integer, Runnable> pendingKeyUps = new HashMap<>();
+    /**
+     * Latched modifiers that are lifted on the PC while certain overlay keys are down,
+     * by the VK that needed it. Alt is only meant for Alt + stream click: an overlay key
+     * must never become Alt+Tab, Alt+Space, Alt+Esc, Alt+Enter... (nor Ctrl+Esc).
+     */
+    private final Map<Integer, Byte> suspendedFor = new HashMap<>();
+    /** Latched modifiers that are currently up on the PC because of {@link #suspendedFor} */
+    private byte suspendedMods;
     private byte latchedMods;
     private boolean ctrlLocked;
     /** A key was pressed while a one-shot Ctrl was latched; release Ctrl after that key */
@@ -87,6 +105,32 @@ public class NineDKeyOverlay {
         this.prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         this.menuOpen = prefs.getBoolean(PREF_MENU_OPEN, false);
         this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+
+        // onConfigurationChanged (PiP exit, split screen, fold/unfold, DeX resize) runs
+        // before the overlay is laid out at the new size, so refreshLayout() may still see
+        // the old size. Rebuild again once the real new size is known.
+        this.relayoutRunnable = new Runnable() {
+            @Override
+            public void run() {
+                int w = parent.getWidth(), h = parent.getHeight();
+                if (!destroyed && w > 0 && h > 0 && (w != builtW || h != builtH)) {
+                    refreshLayout();
+                }
+            }
+        };
+        this.parentLayoutListener = new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                int w = right - left, h = bottom - top;
+                if (!destroyed && w > 0 && h > 0 && (w != builtW || h != builtH)) {
+                    // Not inside the layout pass: adding views there would re-request layout
+                    handler.removeCallbacks(relayoutRunnable);
+                    handler.post(relayoutRunnable);
+                }
+            }
+        };
+        parent.addOnLayoutChangeListener(parentLayoutListener);
     }
 
     // ------------------------------------------------------------------ layout
@@ -115,6 +159,8 @@ public class NineDKeyOverlay {
             waitForLayout();
             return;
         }
+        builtW = w;
+        builtH = h;
 
         List<NineDKeySpec> specs = NineDKeyDefaults.create(w / (float) h);
         for (NineDKeySpec spec : specs) {
@@ -187,7 +233,9 @@ public class NineDKeyOverlay {
 
     /** Saves every key position as fractions of the current overlay size. */
     private void savePositions() {
-        int w = parent.getWidth(), h = parent.getHeight();
+        // The key margins are relative to the size the keys were built for, which may
+        // differ from the parent's size during a resize
+        int w = builtW, h = builtH;
         if (w <= 0 || h <= 0 || views.isEmpty()) {
             return;
         }
@@ -326,6 +374,7 @@ public class NineDKeyOverlay {
             parent.removeView(v);
         }
         views.clear();
+        builtW = builtH = 0;
         if (editBar != null) {
             parent.removeView(editBar);
             editBar = null;
@@ -382,6 +431,8 @@ public class NineDKeyOverlay {
     public void destroy() {
         releaseAll();
         removeLayoutListener();
+        parent.removeOnLayoutChangeListener(parentLayoutListener);
+        handler.removeCallbacks(relayoutRunnable);
         removeViews();
         destroyed = true;
     }
@@ -428,7 +479,7 @@ public class NineDKeyOverlay {
      */
     void onEditTouch(NineDKeyView view, MotionEvent e) {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
-        int w = parent.getWidth(), h = parent.getHeight();
+        int w = builtW, h = builtH;
 
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -491,11 +542,29 @@ public class NineDKeyOverlay {
     // ------------------------------------------------------------------ keys
 
     void keyDown(NineDKeySpec spec) {
-        if (spec.vk == 0 || heldVks.contains(spec.vk)) {
+        final int vk = spec.vk;
+        if (vk == 0) {
             return;
         }
-        heldVks.add(spec.vk);
-        sink.key(spec.vk, true, latchedMods);
+        Runnable pendingUp = pendingKeyUps.remove(vk);
+        if (pendingUp != null) {
+            // Quick second tap while the first tap's stretched KEY_UP is still waiting:
+            // finish that tap now, then press again (otherwise this press would be lost)
+            handler.removeCallbacks(pendingUp);
+            finishKeyUp(vk);
+        }
+        if (heldVks.contains(vk)) {
+            return;
+        }
+
+        // Lift latched modifiers that must not combine with this key, then press it
+        byte suspend = (byte) (modsToSuspend(vk) & latchedMods);
+        if (suspend != 0) {
+            suspendedFor.put(vk, suspend);
+            updateSuspendedMods();
+        }
+        heldVks.add(vk);
+        sink.key(vk, true, hostMods());
 
         if ((latchedMods & KeyboardPacket.MODIFIER_CTRL) != 0 && !ctrlLocked) {
             ctrlOneShotUsed = true;
@@ -513,12 +582,74 @@ public class NineDKeyOverlay {
             Runnable r = new Runnable() {
                 @Override
                 public void run() {
-                    pendingKeyUps.remove(this);
+                    if (pendingKeyUps.get(vk) == this) {
+                        pendingKeyUps.remove(vk);
+                    }
                     finishKeyUp(vk);
                 }
             };
-            pendingKeyUps.add(r);
+            Runnable old = pendingKeyUps.put(vk, r);
+            if (old != null) {
+                handler.removeCallbacks(old);
+            }
             handler.postDelayed(r, MIN_HOLD_MS - held);
+        }
+    }
+
+    /** Latched modifiers the PC must not see together with this overlay key. */
+    private static byte modsToSuspend(int vk) {
+        if (isModifierVk(vk) || isArrowVk(vk)) {
+            // The camera arrows may be used together with Alt + stream click
+            return 0;
+        }
+        // Alt is only for Alt + stream click (khinh cong)
+        byte mods = KeyboardPacket.MODIFIER_ALT;
+        if (vk == NineDKeyDefaults.VK_ESCAPE) {
+            // Ctrl+Esc opens the Start menu on the PC
+            mods |= KeyboardPacket.MODIFIER_CTRL;
+        }
+        return mods;
+    }
+
+    private static boolean isModifierVk(int vk) {
+        return vk == NineDKeyDefaults.VK_LCONTROL || vk == NineDKeyDefaults.VK_LMENU || vk == VK_LSHIFT;
+    }
+
+    private static boolean isArrowVk(int vk) {
+        return vk >= NineDKeyDefaults.VK_LEFT && vk <= NineDKeyDefaults.VK_DOWN;
+    }
+
+    /** Modifiers that are really down on the PC right now. */
+    private byte hostMods() {
+        return (byte) (latchedMods & ~suspendedMods);
+    }
+
+    /**
+     * Brings the PC's modifier keys in line with {@link #suspendedFor}: lifts the latched
+     * modifiers that a held key needs lifted, and presses again the ones no longer needed.
+     */
+    private void updateSuspendedMods() {
+        byte wanted = 0;
+        for (byte b : suspendedFor.values()) {
+            wanted |= b;
+        }
+        wanted &= latchedMods;
+
+        byte[] bits = {KeyboardPacket.MODIFIER_CTRL, KeyboardPacket.MODIFIER_ALT, KeyboardPacket.MODIFIER_SHIFT};
+        for (byte bit : bits) {
+            boolean isSuspended = (suspendedMods & bit) != 0;
+            boolean shouldSuspend = (wanted & bit) != 0;
+            if (shouldSuspend && !isSuspended) {
+                suspendedMods |= bit;
+                sink.key(vkForModifier(bit), false, hostMods());
+            }
+            else if (!shouldSuspend && isSuspended) {
+                suspendedMods &= ~bit;
+                if ((latchedMods & bit) != 0) {
+                    // Still latched: press it again on the PC
+                    sink.key(vkForModifier(bit), true, hostMods());
+                }
+            }
         }
     }
 
@@ -536,15 +667,18 @@ public class NineDKeyOverlay {
     private void sendKeyUpNow(int vk) {
         if (heldVks.remove(vk)) {
             // Key up carries the modifiers that are still held (same as a real keyboard)
-            sink.key(vk, false, latchedMods);
+            sink.key(vk, false, hostMods());
+        }
+        if (suspendedFor.remove(vk) != null) {
+            // Press latched modifiers again once no held key needs them lifted
+            updateSuspendedMods();
         }
     }
 
     private boolean anyNonModifierHeld() {
         for (int vk : heldVks) {
             // Modifiers and the camera arrows do not keep a one-shot Ctrl alive
-            boolean isArrow = vk >= NineDKeyDefaults.VK_LEFT && vk <= NineDKeyDefaults.VK_DOWN;
-            if (vk != NineDKeyDefaults.VK_LCONTROL && vk != NineDKeyDefaults.VK_LMENU && !isArrow) {
+            if (!isModifierVk(vk) && !isArrowVk(vk)) {
                 return true;
             }
         }
@@ -564,7 +698,23 @@ public class NineDKeyOverlay {
 
         latchedMods |= spec.modBit;
         heldVks.add(spec.vk);
-        sink.key(spec.vk, true, latchedMods);
+
+        // A key that must not combine with this modifier is still held (e.g. Tab while Alt
+        // is tapped): keep the modifier up on the PC until that key is released
+        boolean suspend = false;
+        for (int vk : heldVks) {
+            if ((modsToSuspend(vk) & spec.modBit) != 0) {
+                Byte old = suspendedFor.get(vk);
+                suspendedFor.put(vk, (byte) ((old != null ? old : 0) | spec.modBit));
+                suspend = true;
+            }
+        }
+        if (suspend) {
+            suspendedMods |= spec.modBit;
+        }
+        else {
+            sink.key(spec.vk, true, hostMods());
+        }
         if (spec.modBit == KeyboardPacket.MODIFIER_CTRL) {
             ctrlLocked = false;
             ctrlOneShotUsed = false;
@@ -589,8 +739,11 @@ public class NineDKeyOverlay {
         }
         latchedMods &= ~modBit;
         int vk = vkForModifier(modBit);
-        if (heldVks.remove(vk)) {
-            sink.key(vk, false, latchedMods);
+        boolean wasSuspended = (suspendedMods & modBit) != 0;
+        suspendedMods &= ~modBit;
+        if (heldVks.remove(vk) && !wasSuspended) {
+            // (A suspended modifier is already up on the PC)
+            sink.key(vk, false, hostMods());
         }
         if (modBit == KeyboardPacket.MODIFIER_CTRL) {
             ctrlLocked = false;
@@ -610,7 +763,7 @@ public class NineDKeyOverlay {
             case KeyboardPacket.MODIFIER_ALT:
                 return NineDKeyDefaults.VK_LMENU;
             case KeyboardPacket.MODIFIER_SHIFT:
-                return 0xA0; // VK_LSHIFT
+                return VK_LSHIFT;
             default:
                 return 0;
         }
@@ -631,7 +784,7 @@ public class NineDKeyOverlay {
         for (int i = 0; i < dirs.length; i++) {
             if ((oldDirs & dirs[i]) == 0 && (newDirs & dirs[i]) != 0 && !heldVks.contains(vks[i])) {
                 heldVks.add(vks[i]);
-                sink.key(vks[i], true, latchedMods);
+                sink.key(vks[i], true, hostMods());
             }
         }
     }
@@ -643,7 +796,7 @@ public class NineDKeyOverlay {
      * focus loss and connection end so no key stays stuck on the PC.
      */
     public void releaseAll() {
-        for (Runnable r : pendingKeyUps) {
+        for (Runnable r : pendingKeyUps.values()) {
             handler.removeCallbacks(r);
         }
         pendingKeyUps.clear();
@@ -653,18 +806,21 @@ public class NineDKeyOverlay {
         List<Integer> mods = new ArrayList<>();
         while (it.hasNext()) {
             int vk = it.next();
-            if (vk == NineDKeyDefaults.VK_LCONTROL || vk == NineDKeyDefaults.VK_LMENU || vk == 0xA0) {
+            if (isModifierVk(vk)) {
                 mods.add(vk);
             }
             else {
-                sink.key(vk, false, latchedMods);
+                sink.key(vk, false, hostMods());
             }
             it.remove();
         }
-        latchedMods = 0;
         for (int vk : mods) {
+            // Also for a suspended (already lifted) modifier: an extra KEY_UP is harmless
             sink.key(vk, false, (byte) 0);
         }
+        latchedMods = 0;
+        suspendedMods = 0;
+        suspendedFor.clear();
         ctrlLocked = false;
         ctrlOneShotUsed = false;
 

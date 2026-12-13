@@ -274,6 +274,9 @@
     <string name="qr_timeout">Hết thời gian ghép. Bấm \"Tạo mã mới\" trên launcher rồi quét lại.</string>
     <string name="qr_pairing_auto">Đang ghép tự động với PC…\n\nGiữ launcher 9D mở trên PC.</string>
     <string name="qr_expired">Mã QR đã hết hạn, bấm \"Tạo mã mới\" trên launcher rồi quét lại.</string>
+    <string name="qr_link_confirm">Mở mã ghép của PC %1$s (%2$s)?\n\nChỉ tiếp tục nếu bạn vừa quét mã QR trên launcher 9D của chính bạn.</string>
+    <string name="qr_link_ok">Tiếp tục</string>
+    <string name="pair_session_busy">PC vẫn còn lượt ghép trước của điện thoại này (tự hết sau khoảng 5 phút). Đợi một lát, bấm \"Tạo mã mới\" trên launcher rồi quét lại.</string>
 
     <!-- 9D Mobile: chế độ sửa vị trí nút 9D -->
     <string name="nd_edit_hint">Kéo để di chuyển, kéo góc để đổi cỡ</string>

@@ -13,6 +13,7 @@ import com.limelight.grid.PcGridAdapter;
 import com.limelight.grid.assets.DiskAssetLoader;
 import com.limelight.ninedm.QrPayload;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.HostHttpResponseException;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
@@ -75,10 +76,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     /** Give up waiting for the launcher to enter the PIN after this long */
     private static final long QR_PAIR_TIMEOUT_MS = 150000;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
-    /** QR text received before the ComputerManager service was ready */
-    private String pendingQr;
+    /** QR code received before the ComputerManager service was ready (UI thread only) */
+    private QrPayload pendingQr;
+    /** The user already confirmed pendingQr (it came from a link) */
+    private boolean pendingQrConfirmed;
     /** A QR pairing is being handled (UI thread only) */
     private boolean qrBusy;
+    /** Confirm dialog of a 9dm:// link, shown before any network contact */
+    private AlertDialog qrLinkDialog;
 
     private RelativeLayout noPcFoundLayout;
     private PcGridAdapter pcGridAdapter;
@@ -108,9 +113,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         @Override
                         public void run() {
                             if (pendingQr != null) {
-                                String q = pendingQr;
+                                QrPayload q = pendingQr;
                                 pendingQr = null;
-                                handleQr(q);
+                                startQr(q, pendingQrConfirmed);
                             }
                         }
                     });
@@ -338,6 +343,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     public void onDestroy() {
         super.onDestroy();
 
+        if (qrLinkDialog != null) {
+            qrLinkDialog.dismiss();
+            qrLinkDialog = null;
+        }
+
         if (managerBinder != null) {
             unbindService(serviceConnection);
         }
@@ -467,6 +477,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     pairTimedOut.set(true);
                     Dialog.closeDialogs();
                     Toast.makeText(PcView.this, R.string.qr_timeout, Toast.LENGTH_LONG).show();
+                    // The pairing thread may stay blocked until Sunshine drops the request
+                    // (up to 5 minutes): keep the PC list refreshing meanwhile
+                    startComputerUpdates();
                 }
             }
         };
@@ -547,6 +560,16 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     message = getResources().getString(R.string.error_unknown_host);
                 } catch (FileNotFoundException e) {
                     message = getResources().getString(R.string.error_404);
+                } catch (HostHttpResponseException e) {
+                    e.printStackTrace();
+                    if (e.getErrorCode() == 409) {
+                        // 9D Mobile: Sunshine still holds an earlier pairing session of this
+                        // phone ("A pairing session with this uniqueid already exists")
+                        message = getResources().getString(R.string.pair_session_busy);
+                    }
+                    else {
+                        message = e.getMessage();
+                    }
                 } catch (XmlPullParserException | IOException e) {
                     e.printStackTrace();
                     message = e.getMessage();
@@ -611,7 +634,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             ScanIntentResult result = ScanIntentResult.parseActivityResult(resultCode, data);
             // null contents = the user backed out of the scanner
             if (result != null && result.getContents() != null) {
-                handleQr(result.getContents());
+                handleQr(result.getContents(), false);
             }
             return;
         }
@@ -632,12 +655,16 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         String qr = intent.getStringExtra(EXTRA_QR);
         if (qr != null) {
             intent.removeExtra(EXTRA_QR);
-            handleQr(qr);
+            // Any web page or app can fire a 9dm:// link or this extra: confirm first
+            handleQr(qr, true);
         }
     }
 
-    /** UI thread. A QR code only starts a search; pairing always needs the user's OK. */
-    private void handleQr(String raw) {
+    /**
+     * UI thread. A QR code from the in-app scanner starts a search and asks before pairing.
+     * A link (fromLink) asks first, before the phone contacts any host.
+     */
+    private void handleQr(String raw, boolean fromLink) {
         final QrPayload payload;
         try {
             payload = QrPayload.parse(raw);
@@ -649,9 +676,35 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             return;
         }
 
+        if (!fromLink) {
+            startQr(payload, false);
+            return;
+        }
+        if (isFinishing()) {
+            return;
+        }
+        if (qrLinkDialog != null && qrLinkDialog.isShowing()) {
+            qrLinkDialog.dismiss();
+        }
+        qrLinkDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.qr_title)
+                .setMessage(getString(R.string.qr_link_confirm, payload.pcName, payload.hostsForDisplay()))
+                .setPositiveButton(R.string.qr_link_ok, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        startQr(payload, true);
+                    }
+                })
+                .setNegativeButton(R.string.applist_menu_cancel, null)
+                .show();
+    }
+
+    /** UI thread. @param confirmed the user already agreed to pair with this code */
+    private void startQr(final QrPayload payload, final boolean confirmed) {
         if (managerBinder == null) {
             // Handled once the ComputerManager service is ready
-            pendingQr = raw;
+            pendingQr = payload;
+            pendingQrConfirmed = confirmed;
             return;
         }
         if (qrBusy) {
@@ -662,13 +715,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                qrAddAndPair(payload);
+                qrAddAndPair(payload, confirmed);
             }
         }, "QR-Pair").start();
     }
 
     /** Background thread: find the PC from the QR hosts, then pair or open its apps. */
-    private void qrAddAndPair(final QrPayload payload) {
+    private void qrAddAndPair(final QrPayload payload, final boolean confirmed) {
         final ComputerManagerService.ComputerManagerBinder binder = managerBinder;
         if (binder == null) {
             runOnUiThread(new Runnable() {
@@ -737,6 +790,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 if (computer.pairState == PairState.PAIRED) {
                     // Already paired (e.g. scanned twice): go straight to the game list
                     doAppList(computer, false, false);
+                    return;
+                }
+                if (confirmed) {
+                    // The link's confirm dialog already named this PC and its addresses
+                    doPair(computer, payload.pin);
                     return;
                 }
 

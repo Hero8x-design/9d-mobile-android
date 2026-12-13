@@ -289,6 +289,9 @@
     <string name="qr_timeout">Pairing timed out. Press \"New code\" in the launcher and scan again.</string>
     <string name="qr_pairing_auto">Pairing automatically with the PC…\n\nKeep the 9D launcher open on the PC.</string>
     <string name="qr_expired">The QR code has expired, press \"New code\" in the launcher and scan again.</string>
+    <string name="qr_link_confirm">Open the pairing code of PC %1$s (%2$s)?\n\nOnly continue if you have just scanned the QR code in your own 9D launcher.</string>
+    <string name="qr_link_ok">Continue</string>
+    <string name="pair_session_busy">The PC still has an earlier pairing attempt from this phone (it ends by itself after about 5 minutes). Wait a moment, press \"New code\" in the launcher and scan again.</string>
 
     <!-- 9D Mobile: 9D key edit mode -->
     <string name="nd_edit_hint">Drag a key to move it, drag its corner to resize it</string>

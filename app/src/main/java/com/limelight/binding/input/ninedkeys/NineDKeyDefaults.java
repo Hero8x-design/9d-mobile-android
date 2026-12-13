@@ -41,6 +41,10 @@ public final class NineDKeyDefaults {
 
     // Size of the small menu keys (fraction of the overlay height)
     private static final float MENU_KEY_SIZE = 0.08f;
+    // x of the edit key, line spacing of the menu rows, right edge of the menu area (all in %)
+    private static final float EDIT_X = 24f;
+    private static final float MENU_LINE_STEP = 10f;
+    private static final float MENU_RIGHT_LIMIT = 91f;
 
     private NineDKeyDefaults() {}
 
@@ -63,9 +67,19 @@ public final class NineDKeyDefaults {
     public static List<NineDKeySpec> create(float aspect) {
         List<NineDKeySpec> list = new ArrayList<>();
 
+        // Width of an 8%-high key in % of the overlay width, and the column step
+        // (design: 4.2%, widened so keys do not overlap on squarish screens)
+        float keyW = MENU_KEY_SIZE * 100f / (aspect > 0 ? aspect : 16f / 9f);
+        float step = Math.max(4.2f, keyW * 1.1f);
+        // Design: ✎ at 24%, ☰ at 29%, menu keys from 34%. Pushed right when the keys are wider.
+        float menuToggleX = EDIT_X + Math.max(5f, step);
+        float menuStartX = Math.max(34f, menuToggleX + step);
+        // Columns that fit before the right-hand keys (B / Tab start at 92%)
+        int columns = Math.max(1, (int) Math.floor((MENU_RIGHT_LIMIT - keyW - menuStartX) / step) + 1);
+
         // Always visible keys
-        list.add(k(ID_EDIT, 0, "✎", 0, Kind.EDIT_TOGGLE, GROUP_ALWAYS, 24, 1, 8));
-        list.add(k(ID_MENU, 0, "☰", 0, Kind.MENU_TOGGLE, GROUP_ALWAYS, 29, 1, 8));
+        list.add(k(ID_EDIT, 0, "✎", 0, Kind.EDIT_TOGGLE, GROUP_ALWAYS, EDIT_X, 1, 8));
+        list.add(k(ID_MENU, 0, "☰", 0, Kind.MENU_TOGGLE, GROUP_ALWAYS, menuToggleX, 1, 8));
         list.add(k(102, R.string.nd_key_esc, "Esc", VK_ESCAPE, Kind.TAP, GROUP_ALWAYS, 1, 16, 10));
         list.add(k(103, R.string.nd_key_chat, "Enter", VK_RETURN, Kind.TAP, GROUP_ALWAYS, 1, 30, 10));
         list.add(k(104, R.string.nd_key_camera, "", 0, Kind.CAMERA_STICK, GROUP_ALWAYS, 1, 46, 26));
@@ -83,13 +97,8 @@ public final class NineDKeyDefaults {
         list.add(mod(119, R.string.nd_key_qinggong, "Alt", VK_LMENU, KeyboardPacket.MODIFIER_ALT, 66, 74, 9));
         list.add(k(120, R.string.nd_key_auto, "B", 0x42, Kind.TAP, GROUP_ALWAYS, 92, 18, 10));
 
-        // Menu keys (group 1), x = 34% + i * step. The design uses a 4.2% step,
-        // widened when the screen is not wide enough for 8%-high keys.
-        float step = 4.2f;
-        if (aspect > 0) {
-            step = Math.max(step, MENU_KEY_SIZE * 100f * 1.1f / aspect);
-        }
-
+        // Menu keys (group 1), x = menuStartX + i * step. Rows that do not fit
+        // in "columns" keys wrap onto the next line (only on squarish screens).
         int[][] row1 = {
                 {R.string.nd_key_bag, 0x49}, {R.string.nd_key_character, 0x43},
                 {R.string.nd_key_skills, 0x53}, {R.string.nd_key_mastery, 0x44},
@@ -114,20 +123,22 @@ public final class NineDKeyDefaults {
         };
         String[] row3Hints = {"6", "7", "8", "9", "0", "`", "F2"};
 
-        int id = 130;
-        id = addRow(list, id, row1, row1Hints, 1, step);
-        id = addRow(list, id, row2, row2Hints, 11, step);
-        addRow(list, id, row3, row3Hints, 21, step);
+        // Ids stay 130.. in the same order whatever the wrapping (saved positions use them)
+        int[] state = {130, 0}; // next id, next line
+        addRow(list, state, row1, row1Hints, menuStartX, step, columns);
+        addRow(list, state, row2, row2Hints, menuStartX, step, columns);
+        addRow(list, state, row3, row3Hints, menuStartX, step, columns);
 
         return list;
     }
 
-    private static int addRow(List<NineDKeySpec> list, int id, int[][] keys, String[] hints,
-                              float yPct, float step) {
+    private static void addRow(List<NineDKeySpec> list, int[] state, int[][] keys, String[] hints,
+                               float startX, float step, int columns) {
         for (int i = 0; i < keys.length; i++) {
-            list.add(k(id++, keys[i][0], hints[i], keys[i][1], Kind.TAP, GROUP_MENU,
-                    34 + step * i, yPct, MENU_KEY_SIZE * 100f));
+            int line = state[1] + i / columns;
+            list.add(k(state[0]++, keys[i][0], hints[i], keys[i][1], Kind.TAP, GROUP_MENU,
+                    startX + step * (i % columns), 1 + MENU_LINE_STEP * line, MENU_KEY_SIZE * 100f));
         }
-        return id;
+        state[1] += (keys.length + columns - 1) / columns;
     }
 }

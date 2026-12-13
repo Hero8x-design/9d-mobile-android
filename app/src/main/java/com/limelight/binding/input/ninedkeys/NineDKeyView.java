@@ -172,9 +172,23 @@ public class NineDKeyView extends View {
         }
     }
 
-    /** Symbol hints (⌨ ⛶ ⏻) are skipped when the font has no glyph for them. */
+    /**
+     * Symbol hints (⌨ ⛶ ⏻) are skipped when the font has no glyph for them.
+     * hasGlyph() is false for multi-char strings like "Esc", so check each non-ASCII char alone.
+     */
     private boolean canDraw(String text) {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || textPaint.hasGlyph(text);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true;
+        }
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            int n = Character.charCount(cp);
+            if (cp > 0x7F && !textPaint.hasGlyph(text.substring(i, i + n))) {
+                return false;
+            }
+            i += n;
+        }
+        return true;
     }
 
     private void setFittedSize(String text, float size, float maxWidth) {

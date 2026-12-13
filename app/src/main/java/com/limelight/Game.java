@@ -64,6 +64,7 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.preference.PreferenceManager;
 import android.util.DisplayMetrics;
@@ -2962,9 +2963,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             UiHelper.notifyStreamEnded(this);
         }
 
-        Toast.makeText(this, R.string.nd_quit_closing, Toast.LENGTH_SHORT).show();
-
         final Context appContext = getApplicationContext();
+        Toast.makeText(appContext, R.string.nd_quit_closing, Toast.LENGTH_SHORT).show();
+
         new Thread() {
             @Override
             public void run() {
@@ -2989,17 +2990,21 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     error = appContext.getString(R.string.nd_quit_failed, e.getMessage());
                 }
 
-                final String message = error;
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (message != null) {
+                // The activity is already gone: report on the main thread with the app context
+                if (error != null) {
+                    final String message = error;
+                    new Handler(Looper.getMainLooper()).post(new Runnable() {
+                        @Override
+                        public void run() {
                             Toast.makeText(appContext, message, Toast.LENGTH_LONG).show();
                         }
-                        finish();
-                    }
-                });
+                    });
+                }
             }
         }.start();
+
+        // Do not wait for the host (it can take up to its exit timeout): leave the frozen
+        // stream now, like the old Back did, and let the quit finish in the background
+        finish();
     }
 }

@@ -240,8 +240,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         // between binding to CMS and onResume()
         inForeground = true;
 
-        // 9D Mobile: auto start the game (a QR link below cancels it)
-        if (savedInstanceState == null && !sAutoChainDone) {
+        // 9D Mobile: auto start the game (a QR link below cancels it). Only on a real launcher
+        // start: shortcuts and the settings restart also recreate PcView, but must not chain.
+        if (savedInstanceState == null && !sAutoChainDone && isLauncherStart()) {
             autoChainArmed = PreferenceManager.getDefaultSharedPreferences(this).getBoolean(
                     PreferenceConfiguration.NINE_D_AUTO_START_PREF_STRING,
                     PreferenceConfiguration.DEFAULT_NINE_D_AUTO_START);
@@ -958,6 +959,15 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             i.putExtra(AppView.EXTRA_AUTO_START, autoStartApp);
         }
         startActivity(i);
+    }
+
+    /** 9D Mobile: started from the app icon (phone or TV launcher), as the root of its task. */
+    private boolean isLauncherStart() {
+        Intent intent = getIntent();
+        return intent != null && isTaskRoot() &&
+                Intent.ACTION_MAIN.equals(intent.getAction()) &&
+                (intent.hasCategory(Intent.CATEGORY_LAUNCHER) ||
+                        intent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER));
     }
 
     /**

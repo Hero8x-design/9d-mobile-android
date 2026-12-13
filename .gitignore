@@ -49,3 +49,5 @@ libs/
 keystore.properties
 *.jks
 *.keystore
+# 9D Mobile: local backup copies made while editing
+*.bak_mobile*

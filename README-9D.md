@@ -1,0 +1,83 @@
+# 9D Mobile cho Android
+
+*(English below)*
+
+9D Mobile là bản sửa của **Moonlight Android** để chơi **Cửu Long Tranh Bá** (9D) trên điện thoại/máy tính bảng
+Android: PC chạy game và Sunshine, điện thoại nhận hình và gửi thao tác qua mạng LAN.
+
+- Mã gốc: <https://github.com/moonlight-stream/moonlight-android>
+- Giấy phép: **GNU GPL v3** (xem `LICENSE.txt`). Bản sửa này cũng theo GPL v3: ai nhận app thì có quyền nhận mã nguồn.
+- Bản iPhone/iPad: repo `moonlight-ios`, nhánh `9d-mobile` (xem `README-9D.md` ở đó).
+
+## Khác gì so với Moonlight
+
+- Tên app "9D Mobile", applicationId `online.ninedragons.mobile` (bản root: `online.ninedragons.mobile.root`), bản 1.1.0 (versionCode 2), giao diện đỏ/vàng.
+- Nút phím 9D trên màn hình (kéo thả, đổi cỡ, lưu bố cục, đặt lại trong Cài đặt).
+- Ghép bằng mã QR `9dm://pair?...` của launcher 9D (nút **Quét mã QR**, hoặc quét bằng app camera); điện thoại xưng tên "9DMobile" khi ghép.
+- Vào thẳng game khi mở app từ biểu tượng; phủ kín màn; tự chọn 1080p/720p 60 FPS; chỉ hiện Cửu Long Tranh Bá.
+- Nút Kết thúc / nút Back: Thoát game (đóng trên PC) / Tạm rời / Huỷ.
+
+## Tự build
+
+Cần Android Studio (hoặc JDK 17 trở lên + Android SDK + NDK `29.0.14206865`).
+
+```bash
+git clone --recursive <repo của bạn> moonlight-android
+cd moonlight-android
+git checkout 9d-mobile
+./gradlew assembleNonRootDebug        # APK thử: app/build/outputs/apk/nonRoot/debug/
+```
+
+### Bản phát hành có chữ ký
+
+Keystore phát hành do chủ app tạo và **cất ngoài repo**. Tạo file `keystore.properties` ở thư mục gốc repo
+(đã nằm trong `.gitignore`, không bao giờ commit):
+
+```properties
+storeFile=D:/duong/dan/ngoai/repo/9dmobile-release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Rồi chạy `./gradlew assembleNonRootRelease`. Không có file này thì APK release ra bản chưa ký.
+Mất keystore = không cập nhật được app đã cài, nên hãy sao lưu nó (và mật khẩu) ở nơi an toàn.
+
+Không commit: `keystore.properties`, `*.jks`, `*.keystore`, `local.properties` (đã có trong `.gitignore`).
+
+---
+
+# 9D Mobile for Android
+
+9D Mobile is a modified **Moonlight Android** for playing **Cửu Long Tranh Bá** (Nine Dragons) on Android phones and
+tablets: the PC runs the game and Sunshine, the device shows the video and sends input over the LAN.
+
+- Upstream: <https://github.com/moonlight-stream/moonlight-android>
+- License: **GNU GPL v3** (see `LICENSE.txt`). These changes are GPL v3 as well; whoever receives the app may get the source.
+- iPhone/iPad version: repo `moonlight-ios`, branch `9d-mobile` (see its `README-9D.md`).
+
+## What is different from Moonlight
+
+- App name "9D Mobile", applicationId `online.ninedragons.mobile` (root flavor: `online.ninedragons.mobile.root`), 1.1.0 (versionCode 2), red/gold theme.
+- On-screen 9D keys (move, resize, saved layout, reset in Settings).
+- QR pairing with the 9D launcher's `9dm://pair?...` code (**Scan QR** button or any camera app); pairs as "9DMobile".
+- Auto start from the app icon, fill screen, automatic 1080p/720p 60 FPS, only the 9D game in the app grid.
+- Exit key / Back: Quit game (close it on the PC) / Leave for now / Cancel.
+
+## Building
+
+Android Studio (or JDK 17 trở lên + Android SDK + NDK `29.0.14206865`):
+
+```bash
+git clone --recursive <your repo> moonlight-android
+cd moonlight-android
+git checkout 9d-mobile
+./gradlew assembleNonRootDebug        # test APK: app/build/outputs/apk/nonRoot/debug/
+```
+
+**Signed release**: the release keystore is created and kept by the app owner **outside the repo**. Put its location in a
+git-ignored `keystore.properties` at the repo root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), then run
+`./gradlew assembleNonRootRelease`. Without that file the release APK is unsigned. Back up the keystore and its passwords:
+losing it means installed apps can no longer be updated.
+
+Never commit `keystore.properties`, `*.jks`, `*.keystore` or `local.properties` (all in `.gitignore`).

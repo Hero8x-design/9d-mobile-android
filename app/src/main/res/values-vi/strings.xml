@@ -260,6 +260,12 @@
     <string name="dialog_text_reset_9d_keys">Xóa bố cục nút 9D đã lưu?</string>
     <string name="toast_reset_9d_keys_success">Đã đặt lại nút 9D về mặc định</string>
 
+    <!-- 9D Mobile: chế độ sửa vị trí nút 9D -->
+    <string name="nd_edit_hint">Kéo để di chuyển, kéo góc để đổi cỡ</string>
+    <string name="nd_edit_done">Xong</string>
+    <string name="nd_edit_reset">Mặc định</string>
+    <string name="nd_edit_saved">Đã lưu vị trí nút</string>
+
     <!-- 9D Mobile: chữ trên nút phím 9D (ngắn, vì nút tròn nhỏ) -->
     <string name="nd_key_esc">Thoát</string>
     <string name="nd_key_chat">Chat</string>

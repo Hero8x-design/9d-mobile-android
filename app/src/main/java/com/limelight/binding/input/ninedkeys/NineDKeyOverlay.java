@@ -2,14 +2,28 @@ package com.limelight.binding.input.ninedkeys;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
+import com.limelight.LimeLog;
+import com.limelight.R;
 import com.limelight.nvstream.input.KeyboardPacket;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -45,6 +59,18 @@ public class NineDKeyOverlay {
     private boolean menuOpen;
     private boolean destroyed;
 
+    // Edit mode
+    /** Smallest / largest key diameter in edit mode, as a fraction of the overlay height */
+    private static final float MIN_EDIT_SIZE = 0.06f;
+    private static final float MAX_EDIT_SIZE = 0.30f;
+    private final int touchSlop;
+    private boolean editing;
+    private LinearLayout editBar;
+    private NineDKeyView editTarget;
+    private float editStartRawX, editStartRawY;
+    private int editStartLeft, editStartTop, editStartSize;
+    private boolean editMoved, editResizing;
+
     // Input state
     private final Set<Integer> heldVks = new LinkedHashSet<>();
     private final List<Runnable> pendingKeyUps = new ArrayList<>();
@@ -60,15 +86,26 @@ public class NineDKeyOverlay {
         this.opacity = opacity;
         this.prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         this.menuOpen = prefs.getBoolean(PREF_MENU_OPEN, false);
+        this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
     }
 
     // ------------------------------------------------------------------ layout
 
     /** (Re)builds all key views for the current parent size. */
     public void refreshLayout() {
+        if (editing) {
+            // Keep what the user has moved so far
+            savePositions();
+        }
+        rebuild();
+    }
+
+    private void rebuild() {
         if (destroyed) {
             return;
         }
+        // Views are about to be replaced: never leave a key down on the PC
+        releaseAll();
         removeViews();
 
         final int w = parent.getWidth();
@@ -84,10 +121,19 @@ public class NineDKeyOverlay {
             NineDKeyView view = new NineDKeyView(context, this, spec);
             view.setOpacity(opacity);
 
-            int size = Math.max(1, Math.round(spec.size * h));
+            // Default position, replaced by the saved one if there is a valid one
+            float fx = spec.x, fy = spec.y, fs = spec.size;
+            float[] saved = loadPosition(spec.id);
+            if (saved != null) {
+                fx = saved[0];
+                fy = saved[1];
+                fs = saved[2];
+            }
+
+            int size = clamp(Math.round(fs * h), 1, Math.min(w, h));
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
-            lp.leftMargin = clamp(Math.round(spec.x * w), 0, w - size);
-            lp.topMargin = clamp(Math.round(spec.y * h), 0, h - size);
+            lp.leftMargin = clamp(Math.round(fx * w), 0, w - size);
+            lp.topMargin = clamp(Math.round(fy * h), 0, h - size);
             parent.addView(view, lp);
             views.add(view);
 
@@ -97,7 +143,159 @@ public class NineDKeyOverlay {
             }
         }
 
+        // The edit bar goes last so it is drawn above the keys
+        if (editBar != null) {
+            parent.removeView(editBar);
+        }
+        editBar = createEditBar();
+        parent.addView(editBar, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
+
         applyVisibility();
+    }
+
+    // ------------------------------------------------------------------ persistence
+
+    /** @return {x, y, size} fractions, or null if nothing valid is saved */
+    private float[] loadPosition(int id) {
+        String key = "k" + id;
+        String json = prefs.getString(key, null);
+        if (json == null) {
+            return null;
+        }
+        try {
+            JSONObject o = new JSONObject(json);
+            float x = (float) o.getDouble("x");
+            float y = (float) o.getDouble("y");
+            float s = (float) o.getDouble("s");
+            if (!isFraction(x) || !isFraction(y) || !isFraction(s) || s <= 0) {
+                throw new JSONException("out of range");
+            }
+            return new float[]{x, y, s};
+        } catch (JSONException e) {
+            // Broken value: drop it and use the default (same as the OSC loader)
+            LimeLog.warning("9D keys: removing bad layout entry " + key + ": " + e.getMessage());
+            prefs.edit().remove(key).apply();
+            return null;
+        }
+    }
+
+    private static boolean isFraction(float f) {
+        return !Float.isNaN(f) && !Float.isInfinite(f) && f >= 0f && f <= 1f;
+    }
+
+    /** Saves every key position as fractions of the current overlay size. */
+    private void savePositions() {
+        int w = parent.getWidth(), h = parent.getHeight();
+        if (w <= 0 || h <= 0 || views.isEmpty()) {
+            return;
+        }
+        SharedPreferences.Editor editor = prefs.edit();
+        for (NineDKeyView v : views) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+            try {
+                JSONObject o = new JSONObject();
+                o.put("x", round4(lp.leftMargin / (double) w));
+                o.put("y", round4(lp.topMargin / (double) h));
+                o.put("s", round4(lp.width / (double) h));
+                editor.putString("k" + v.spec.id, o.toString());
+            } catch (JSONException e) {
+                LimeLog.warning("9D keys: cannot save " + v.spec.id + ": " + e.getMessage());
+            }
+        }
+        editor.apply();
+    }
+
+    private static double round4(double d) {
+        return Math.round(d * 10000.0) / 10000.0;
+    }
+
+    /** "Default" button: forget the saved layout and rebuild from the defaults. */
+    private void resetLayout() {
+        prefs.edit().clear().putBoolean(PREF_MENU_OPEN, menuOpen).apply();
+        rebuild();
+        Toast.makeText(context, R.string.toast_reset_9d_keys_success, Toast.LENGTH_SHORT).show();
+    }
+
+    // ------------------------------------------------------------------ edit mode UI
+
+    private LinearLayout createEditBar() {
+        float dp = context.getResources().getDisplayMetrics().density;
+        int gold = context.getResources().getColor(R.color.nd_gold);
+        int redDark = context.getResources().getColor(R.color.nd_red_dark);
+        int text = context.getResources().getColor(R.color.nd_text);
+
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setGravity(Gravity.CENTER_HORIZONTAL);
+        int pad = Math.round(10 * dp);
+        bar.setPadding(pad, pad, pad, pad);
+        GradientDrawable barBg = new GradientDrawable();
+        barBg.setColor(0xC0160C0A);
+        barBg.setCornerRadius(12 * dp);
+        barBg.setStroke(Math.max(1, Math.round(dp)), gold);
+        bar.setBackground(barBg);
+
+        TextView hint = new TextView(context);
+        hint.setText(R.string.nd_edit_hint);
+        hint.setTextColor(text);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        hint.setGravity(Gravity.CENTER);
+        bar.addView(hint);
+
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = Math.round(8 * dp);
+        bar.addView(row, rowLp);
+
+        TextView done = makeEditButton(R.string.nd_edit_done, gold, redDark, dp);
+        done.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setEditing(false);
+            }
+        });
+        TextView reset = makeEditButton(R.string.nd_edit_reset, redDark, gold, dp);
+        reset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                resetLayout();
+            }
+        });
+
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        btnLp.leftMargin = btnLp.rightMargin = Math.round(8 * dp);
+        row.addView(done, btnLp);
+        row.addView(reset, new LinearLayout.LayoutParams(btnLp));
+
+        // Swallow touches on the bar background so they do not reach the stream
+        bar.setClickable(true);
+        return bar;
+    }
+
+    private TextView makeEditButton(int textRes, int bgColor, int textColor, float dp) {
+        TextView b = new TextView(context);
+        b.setText(textRes);
+        b.setTextColor(textColor);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setGravity(Gravity.CENTER);
+        b.setMinWidth(Math.round(88 * dp));
+        int ph = Math.round(16 * dp), pv = Math.round(8 * dp);
+        b.setPadding(ph, pv, ph, pv);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgColor);
+        bg.setCornerRadius(8 * dp);
+        bg.setStroke(Math.max(1, Math.round(dp)), context.getResources().getColor(R.color.nd_gold));
+        b.setBackground(bg);
+        b.setClickable(true);
+        b.setFocusable(false);
+        return b;
     }
 
     private void waitForLayout() {
@@ -128,12 +326,21 @@ public class NineDKeyOverlay {
             parent.removeView(v);
         }
         views.clear();
+        if (editBar != null) {
+            parent.removeView(editBar);
+            editBar = null;
+        }
+        editTarget = null;
     }
 
     private void applyVisibility() {
         for (NineDKeyView v : views) {
-            boolean visible = shown && (v.spec.group == NineDKeySpec.GROUP_ALWAYS || menuOpen);
+            // Menu keys are forced visible while editing so they can be placed
+            boolean visible = shown && (v.spec.group == NineDKeySpec.GROUP_ALWAYS || menuOpen || editing);
             v.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+        if (editBar != null) {
+            editBar.setVisibility(shown && editing ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -145,8 +352,20 @@ public class NineDKeyOverlay {
     /** Hides the keys and releases everything that is held. */
     public void hide() {
         releaseAll();
+        if (editing) {
+            // Leaving the stream (stop / PiP) ends edit mode; keep the changes
+            savePositions();
+            editing = false;
+            invalidateAll();
+        }
         shown = false;
         applyVisibility();
+    }
+
+    private void invalidateAll() {
+        for (NineDKeyView v : views) {
+            v.invalidate();
+        }
     }
 
     public void setOpacity(int opacity) {
@@ -157,7 +376,7 @@ public class NineDKeyOverlay {
     }
 
     public boolean isEditing() {
-        return false;
+        return editing;
     }
 
     public void destroy() {
@@ -184,11 +403,89 @@ public class NineDKeyOverlay {
         applyVisibility();
     }
 
-    void setEditing(boolean editing) {
-        // Edit mode comes in a later step
+    void setEditing(boolean edit) {
+        if (edit == editing) {
+            return;
+        }
+        if (edit) {
+            // Nothing may stay pressed on the PC while keys are being moved
+            releaseAll();
+            editing = true;
+        }
+        else {
+            savePositions();
+            editing = false;
+            editTarget = null;
+            Toast.makeText(context, R.string.nd_edit_saved, Toast.LENGTH_SHORT).show();
+        }
+        applyVisibility();
+        invalidateAll();
     }
 
-    void onEditTouch(NineDKeyView view, android.view.MotionEvent e) {
+    /**
+     * Edit mode: drag a key to move it, drag its bottom-right corner to resize it.
+     * Tapping the edit key (without dragging) leaves edit mode.
+     */
+    void onEditTouch(NineDKeyView view, MotionEvent e) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+        int w = parent.getWidth(), h = parent.getHeight();
+
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                editTarget = view;
+                editStartRawX = e.getRawX();
+                editStartRawY = e.getRawY();
+                editStartLeft = lp.leftMargin;
+                editStartTop = lp.topMargin;
+                editStartSize = lp.width;
+                editMoved = false;
+                editResizing = e.getX() >= view.getWidth() * 0.7f && e.getY() >= view.getHeight() * 0.7f;
+                break;
+
+            case MotionEvent.ACTION_MOVE: {
+                if (editTarget != view || w <= 0 || h <= 0) {
+                    break;
+                }
+                float dx = e.getRawX() - editStartRawX;
+                float dy = e.getRawY() - editStartRawY;
+                if (!editMoved && Math.abs(dx) < touchSlop && Math.abs(dy) < touchSlop) {
+                    break;
+                }
+                editMoved = true;
+
+                if (editResizing) {
+                    // Keep it round: one size from the larger drag direction
+                    int minSize = Math.round(h * MIN_EDIT_SIZE);
+                    int maxSize = Math.round(h * MAX_EDIT_SIZE);
+                    int size = editStartSize + Math.round(Math.max(dx, dy));
+                    size = clamp(size, minSize, maxSize);
+                    size = Math.min(size, Math.min(w - lp.leftMargin, h - lp.topMargin));
+                    lp.width = lp.height = Math.max(1, size);
+                }
+                else {
+                    lp.leftMargin = clamp(editStartLeft + Math.round(dx), 0, w - lp.width);
+                    lp.topMargin = clamp(editStartTop + Math.round(dy), 0, h - lp.height);
+                }
+                view.setLayoutParams(lp);
+                break;
+            }
+
+            case MotionEvent.ACTION_UP:
+                if (editTarget == view && !editMoved && view.spec.kind == NineDKeySpec.Kind.EDIT_TOGGLE) {
+                    editTarget = null;
+                    setEditing(false);
+                    return;
+                }
+                editTarget = null;
+                break;
+
+            case MotionEvent.ACTION_CANCEL:
+                editTarget = null;
+                break;
+
+            default:
+                break;
+        }
     }
 
     // ------------------------------------------------------------------ keys

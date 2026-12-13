@@ -275,6 +275,12 @@
     <string name="dialog_text_reset_9d_keys">Delete your saved 9D key layout?</string>
     <string name="toast_reset_9d_keys_success">9D keys reset to default</string>
 
+    <!-- 9D Mobile: 9D key edit mode -->
+    <string name="nd_edit_hint">Drag a key to move it, drag its corner to resize it</string>
+    <string name="nd_edit_done">Done</string>
+    <string name="nd_edit_reset">Default</string>
+    <string name="nd_edit_saved">Key positions saved</string>
+
     <!-- 9D Mobile: on-screen 9D key labels (kept short, they are drawn inside small circles) -->
     <string name="nd_key_esc">Close</string>
     <string name="nd_key_chat">Chat</string>

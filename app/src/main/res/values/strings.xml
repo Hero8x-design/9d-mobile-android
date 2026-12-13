@@ -275,6 +275,10 @@
     <string name="dialog_text_reset_9d_keys">Delete your saved 9D key layout?</string>
     <string name="toast_reset_9d_keys_success">9D keys reset to default</string>
 
+    <!-- 9D Mobile: QR pairing -->
+    <string name="qr_pairing_auto">Pairing automatically with the PC…\n\nKeep the 9D launcher open on the PC.</string>
+    <string name="qr_expired">The QR code has expired, press \"New code\" in the launcher and scan again.</string>
+
     <!-- 9D Mobile: 9D key edit mode -->
     <string name="nd_edit_hint">Drag a key to move it, drag its corner to resize it</string>
     <string name="nd_edit_done">Done</string>

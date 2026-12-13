@@ -393,6 +393,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     }
 
     private void doPair(final ComputerDetails computer) {
+        doPair(computer, null);
+    }
+
+    /**
+     * @param presetPin 9D Mobile: PIN taken from the launcher's QR code (the launcher types
+     *                  the same PIN into Sunshine), or null to show a random PIN as usual
+     */
+    private void doPair(final ComputerDetails computer, final String presetPin) {
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(PcView.this, getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
@@ -422,18 +430,29 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         success = true;
                     }
                     else {
-                        final String pinStr = PairingManager.generatePinString();
+                        final String pinStr = presetPin != null ? presetPin : PairingManager.generatePinString();
 
                         // Spin the dialog off in a thread because it blocks
-                        Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
-                                getResources().getString(R.string.pair_pairing_msg)+" "+pinStr+"\n\n"+
-                                getResources().getString(R.string.pair_pairing_help), false);
+                        if (presetPin != null) {
+                            // QR pairing: the launcher enters the PIN, nothing to type
+                            Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
+                                    getResources().getString(R.string.qr_pairing_auto), false);
+                        }
+                        else {
+                            Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
+                                    getResources().getString(R.string.pair_pairing_msg)+" "+pinStr+"\n\n"+
+                                    getResources().getString(R.string.pair_pairing_help), false);
+                        }
 
                         PairingManager pm = httpConn.getPairingManager();
 
                         PairState pairState = pm.pair(httpConn.getServerInfo(true), pinStr);
                         if (pairState == PairState.PIN_WRONG) {
                             message = getResources().getString(R.string.pair_incorrect_pin);
+                            if (presetPin != null) {
+                                // The QR code is old: the launcher made a new PIN since
+                                message += "\n" + getResources().getString(R.string.qr_expired);
+                            }
                         }
                         else if (pairState == PairState.FAILED) {
                             if (computer.runningGameId != 0) {

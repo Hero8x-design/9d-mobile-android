@@ -66,6 +66,10 @@ public class NvHTTP {
 
     private static final int DEFAULT_HTTPS_PORT = 47984;
     public static final int DEFAULT_HTTP_PORT = 47989;
+
+    // 9D Mobile: name sent while pairing. Sunshine stores it as the pending pairing's
+    // "name" (GET /api/pin -> pairings[].name), which the 9D launcher looks for.
+    public static final String PAIRING_DEVICE_NAME = "9DMobile";
     public static final int SHORT_CONNECTION_TIMEOUT = 3000;
     public static final int LONG_CONNECTION_TIMEOUT = 5000;
     public static final int READ_TIMEOUT = 7000;
@@ -706,12 +710,12 @@ public class NvHTTP {
 
     String executePairingCommand(String additionalArguments, boolean enableReadTimeout) throws HostHttpResponseException, IOException {
         return openHttpConnectionToString(enableReadTimeout ? httpClientLongConnectTimeout : httpClientLongConnectNoReadTimeout,
-                baseUrlHttp, "pair", "devicename=roth&updateState=1&" + additionalArguments);
+                baseUrlHttp, "pair", "devicename=" + PAIRING_DEVICE_NAME + "&updateState=1&" + additionalArguments);
     }
 
     String executePairingChallenge() throws HostHttpResponseException, IOException {
         return openHttpConnectionToString(httpClientLongConnectTimeout, getHttpsUrl(true),
-                "pair", "devicename=roth&updateState=1&phrase=pairchallenge");
+                "pair", "devicename=" + PAIRING_DEVICE_NAME + "&updateState=1&phrase=pairchallenge");
     }
 
     public void unpair() throws IOException {

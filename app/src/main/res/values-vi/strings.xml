@@ -260,6 +260,10 @@
     <string name="dialog_text_reset_9d_keys">Xóa bố cục nút 9D đã lưu?</string>
     <string name="toast_reset_9d_keys_success">Đã đặt lại nút 9D về mặc định</string>
 
+    <!-- 9D Mobile: ghép bằng mã QR -->
+    <string name="qr_pairing_auto">Đang ghép tự động với PC…\n\nGiữ launcher 9D mở trên PC.</string>
+    <string name="qr_expired">Mã QR đã hết hạn, bấm \"Tạo mã mới\" trên launcher rồi quét lại.</string>
+
     <!-- 9D Mobile: chế độ sửa vị trí nút 9D -->
     <string name="nd_edit_hint">Kéo để di chuyển, kéo góc để đổi cỡ</string>
     <string name="nd_edit_done">Xong</string>

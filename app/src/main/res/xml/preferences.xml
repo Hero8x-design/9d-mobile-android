@@ -133,7 +133,7 @@
             android:key="checkbox_touchscreen_trackpad"
             android:title="@string/title_checkbox_touchscreen_trackpad"
             android:summary="@string/summary_checkbox_touchscreen_trackpad"
-            android:defaultValue="true" />
+            android:defaultValue="false" />
         <CheckBoxPreference
             android:key="checkbox_mouse_nav_buttons"
             android:title="@string/title_checkbox_mouse_nav_buttons"
@@ -152,6 +152,32 @@
             android:key="checkbox_show_onscreen_controls"
             android:summary="@string/summary_checkbox_show_onscreen_controls"
             android:title="@string/title_checkbox_show_onscreen_controls" />
+        <!-- 9D Mobile: on-screen 9D keys -->
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="checkbox_show_9d_keys"
+            android:summary="@string/summary_checkbox_show_9d_keys"
+            android:title="@string/title_checkbox_show_9d_keys" />
+        <com.limelight.preferences.SeekBarPreference
+            android:key="seekbar_9d_keys_opacity"
+            android:dependency="checkbox_show_9d_keys"
+            android:dialogMessage="@string/summary_9d_keys_opacity"
+            seekbar:min="10"
+            seekbar:step="5"
+            android:max="100"
+            android:defaultValue="70"
+            android:summary="@string/summary_9d_keys_opacity"
+            android:text="@string/suffix_osc_opacity"
+            android:title="@string/title_9d_keys_opacity" />
+        <com.limelight.preferences.ConfirmDelete9dKeysPreference
+            android:dependency="checkbox_show_9d_keys"
+            android:title="@string/title_reset_9d_keys"
+            android:summary="@string/summary_reset_9d_keys"
+            android:dialogTitle="@string/title_reset_9d_keys"
+            android:dialogMessage="@string/dialog_text_reset_9d_keys"
+            android:positiveButtonText="@string/yes"
+            android:negativeButtonText="@string/no"
+            />
         <CheckBoxPreference
             android:key="checkbox_vibrate_osc"
             android:dependency="checkbox_show_onscreen_controls"

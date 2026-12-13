@@ -265,6 +265,16 @@
 
     <string name="title_streaming_settings">Streaming Settings</string>
 
+    <!-- 9D Mobile: on-screen 9D keys settings -->
+    <string name="title_checkbox_show_9d_keys">Show 9D keys</string>
+    <string name="summary_checkbox_show_9d_keys">Show shortcut keys for Cửu Long Tranh Bá (bag, skills, camera…) while streaming</string>
+    <string name="title_9d_keys_opacity">9D key opacity</string>
+    <string name="summary_9d_keys_opacity">Make the 9D keys more or less transparent</string>
+    <string name="title_reset_9d_keys">Reset 9D key positions</string>
+    <string name="summary_reset_9d_keys">Put all 9D keys back to their default size and position</string>
+    <string name="dialog_text_reset_9d_keys">Delete your saved 9D key layout?</string>
+    <string name="toast_reset_9d_keys_success">9D keys reset to default</string>
+
     <!-- 9D Mobile: about / license -->
     <string name="category_about">About 9D Mobile</string>
     <string name="title_about_credit">Based on Moonlight (GPLv3)</string>

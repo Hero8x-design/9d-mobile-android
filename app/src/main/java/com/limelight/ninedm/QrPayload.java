@@ -11,13 +11,16 @@ import java.util.regex.Pattern;
 /**
  * 9D Mobile: pairing data from the QR code shown by the 9D launcher (contract v1):
  * <pre>
- * 9dm://pair?v=1&amp;h=&lt;ip1&gt;[,&lt;ip2&gt;,&lt;ip3&gt;]&amp;p=&lt;httpPort&gt;&amp;pin=&lt;4 digits&gt;&amp;n=&lt;url-escaped PC name&gt;
+ * ninedm://pair?v=1&amp;h=&lt;ip1&gt;[,&lt;ip2&gt;,&lt;ip3&gt;]&amp;p=&lt;httpPort&gt;&amp;pin=&lt;4 digits&gt;&amp;n=&lt;url-escaped PC name&gt;
  * </pre>
+ * The scheme was "9dm" before launcher 13/12 (iOS needs a scheme that starts with a letter);
+ * both are accepted.
  * Plain Java (no Android classes) so it can be unit tested on the JVM.
- * java.net.URI cannot be used because the scheme "9dm" starts with a digit.
+ * java.net.URI is not used because the legacy scheme "9dm" starts with a digit.
  */
 public final class QrPayload {
-    public static final String SCHEME = "9dm";
+    public static final String SCHEME = "ninedm";
+    public static final String LEGACY_SCHEME = "9dm";
     public static final String HOST = "pair";
     public static final int SUPPORTED_VERSION = 1;
     public static final int DEFAULT_PORT = 47989;
@@ -70,10 +73,14 @@ public final class QrPayload {
             throw new ParseException(Reason.INVALID, "length");
         }
 
-        // Scheme and host are case-insensitive
+        // Scheme and host are case-insensitive; ninedm:// or the legacy 9dm://
+        String lower = raw.toLowerCase(Locale.ROOT);
         String prefix = SCHEME + "://" + HOST;
-        if (!raw.toLowerCase(Locale.ROOT).startsWith(prefix)) {
-            throw new ParseException(Reason.INVALID, "not a 9dm://pair link");
+        if (!lower.startsWith(prefix)) {
+            prefix = LEGACY_SCHEME + "://" + HOST;
+            if (!lower.startsWith(prefix)) {
+                throw new ParseException(Reason.INVALID, "not a ninedm://pair link");
+            }
         }
         String rest = raw.substring(prefix.length());
         if (rest.startsWith("/")) {

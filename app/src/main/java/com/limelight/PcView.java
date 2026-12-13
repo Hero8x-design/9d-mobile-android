@@ -82,7 +82,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private boolean pendingQrConfirmed;
     /** A QR pairing is being handled (UI thread only) */
     private boolean qrBusy;
-    /** Confirm dialog of a 9dm:// link, shown before any network contact */
+    /** Confirm dialog of a ninedm:// (or legacy 9dm://) link, shown before any network contact */
     private AlertDialog qrLinkDialog;
 
     // 9D Mobile: on a cold start, open the 9D game on the known PC by itself.
@@ -248,7 +248,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     PreferenceConfiguration.DEFAULT_NINE_D_AUTO_START);
         }
 
-        // 9D Mobile: opened from a 9dm://pair link (QrLinkActivity)
+        // 9D Mobile: opened from a ninedm://pair (or legacy 9dm://pair) link (QrLinkActivity)
         if (savedInstanceState == null) {
             handleQrIntent(getIntent());
         }
@@ -542,6 +542,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
                         PairingManager pm = httpConn.getPairingManager();
 
+                        // 9D Mobile: "9DMobile" only with the QR's PIN (the launcher answers it by
+                        // itself); a manual pairing sends the phone model, and its PIN is typed in
+                        // the launcher's "Ghép không dùng QR" row
+                        httpConn.setPairingFromQr(presetPin != null);
+
                         PairState pairState = pm.pair(httpConn.getServerInfo(true), pinStr);
                         if (pairState == PairState.PIN_WRONG) {
                             message = getResources().getString(R.string.pair_incorrect_pin);
@@ -677,7 +682,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         String qr = intent.getStringExtra(EXTRA_QR);
         if (qr != null) {
             intent.removeExtra(EXTRA_QR);
-            // Any web page or app can fire a 9dm:// link or this extra: confirm first
+            // Any web page or app can fire a ninedm:// / 9dm:// link or this extra: confirm first
             handleQr(qr, true);
         }
     }

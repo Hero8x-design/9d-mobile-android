@@ -67,9 +67,18 @@ public class NvHTTP {
     private static final int DEFAULT_HTTPS_PORT = 47984;
     public static final int DEFAULT_HTTP_PORT = 47989;
 
-    // 9D Mobile: name sent while pairing. Sunshine stores it as the pending pairing's
-    // "name" (GET /api/pin -> pairings[].name), which the 9D launcher looks for.
+    // 9D Mobile: name sent while pairing with the PIN of the launcher's QR code. Sunshine
+    // stores it as the pending pairing's "name" (GET /api/pin -> pairings[].name) and the 9D
+    // launcher answers such a request with the QR's PIN by itself. So it is used ONLY for a QR
+    // PIN: any other pairing sends manualPairingDeviceName(), and the user types the PIN shown
+    // on the phone into the launcher (or Sunshine's web UI).
     public static final String PAIRING_DEVICE_NAME = "9DMobile";
+    // Upstream Moonlight's pairing name
+    private static final String DEFAULT_PAIRING_DEVICE_NAME = "roth";
+    private static final int MAX_PAIRING_DEVICE_NAME = 32;
+
+    // Sent as "devicename" by the pairing commands of this connection
+    private String pairingDeviceName = DEFAULT_PAIRING_DEVICE_NAME;
     public static final int SHORT_CONNECTION_TIMEOUT = 3000;
     public static final int LONG_CONNECTION_TIMEOUT = 5000;
     public static final int READ_TIMEOUT = 7000;
@@ -708,14 +717,52 @@ public class NvHTTP {
         }
     }
 
+    /**
+     * 9D Mobile: the "devicename" of the next pairing on this connection.
+     * @param fromQr true only when pairing with the PIN of the launcher's QR code
+     *               (sends PAIRING_DEVICE_NAME, which the launcher answers by itself)
+     */
+    public void setPairingFromQr(boolean fromQr) {
+        pairingDeviceName = fromQr ? PAIRING_DEVICE_NAME : manualPairingDeviceName();
+    }
+
+    /**
+     * 9D Mobile: the name of a pairing without the QR code: the phone model (Build.MODEL)
+     * reduced to [A-Za-z0-9._-] (it goes into the query unescaped), never "9DMobile" (the
+     * launcher would answer it with the QR's PIN), else upstream's "roth".
+     */
+    public static String manualPairingDeviceName() {
+        String model = Build.MODEL;
+        StringBuilder sb = new StringBuilder();
+        if (model != null) {
+            for (int i = 0; i < model.length() && sb.length() < MAX_PAIRING_DEVICE_NAME; i++) {
+                char c = model.charAt(i);
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_') {
+                    sb.append(c);
+                }
+                else if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '-') {
+                    sb.append('-');     // spaces and anything else, collapsed
+                }
+            }
+        }
+        while (sb.length() > 0 && sb.charAt(sb.length() - 1) == '-') {
+            sb.setLength(sb.length() - 1);
+        }
+        String name = sb.toString();
+        if (name.isEmpty() || name.equalsIgnoreCase(PAIRING_DEVICE_NAME)) {
+            return DEFAULT_PAIRING_DEVICE_NAME;
+        }
+        return name;
+    }
+
     String executePairingCommand(String additionalArguments, boolean enableReadTimeout) throws HostHttpResponseException, IOException {
         return openHttpConnectionToString(enableReadTimeout ? httpClientLongConnectTimeout : httpClientLongConnectNoReadTimeout,
-                baseUrlHttp, "pair", "devicename=" + PAIRING_DEVICE_NAME + "&updateState=1&" + additionalArguments);
+                baseUrlHttp, "pair", "devicename=" + pairingDeviceName + "&updateState=1&" + additionalArguments);
     }
 
     String executePairingChallenge() throws HostHttpResponseException, IOException {
         return openHttpConnectionToString(httpClientLongConnectTimeout, getHttpsUrl(true),
-                "pair", "devicename=" + PAIRING_DEVICE_NAME + "&updateState=1&phrase=pairchallenge");
+                "pair", "devicename=" + pairingDeviceName + "&updateState=1&phrase=pairchallenge");
     }
 
     public void unpair() throws IOException {

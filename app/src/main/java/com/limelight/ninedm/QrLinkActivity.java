@@ -7,7 +7,7 @@ import android.os.Bundle;
 import com.limelight.PcView;
 
 /**
- * 9D Mobile: opened by a 9dm://pair link (e.g. when the phone's camera app scans the
+ * 9D Mobile: opened by a ninedm://pair link (or the legacy 9dm://pair; e.g. when the phone's camera app scans the
  * launcher's QR code). It only hands the link to PcView, which asks the user to confirm
  * before pairing: a link alone never pairs anything.
  */

@@ -11,9 +11,9 @@ Android: PC chạy game và Sunshine, điện thoại nhận hình và gửi tha
 
 ## Khác gì so với Moonlight
 
-- Tên app "9D Mobile", applicationId `online.ninedragons.mobile` (bản root: `online.ninedragons.mobile.root`), bản 1.1.0 (versionCode 2), giao diện đỏ/vàng.
+- Tên app "9D Mobile", applicationId `online.ninedragons.mobile` (bản root: `online.ninedragons.mobile.root`), bản 1.1.1 (versionCode 3), giao diện đỏ/vàng.
 - Nút phím 9D trên màn hình (kéo thả, đổi cỡ, lưu bố cục, đặt lại trong Cài đặt).
-- Ghép bằng mã QR `9dm://pair?...` của launcher 9D (nút **Quét mã QR**, hoặc quét bằng app camera); điện thoại xưng tên "9DMobile" khi ghép.
+- Ghép bằng mã QR `ninedm://pair?...` của launcher 9D (nút **Quét mã QR**, hoặc quét bằng app camera; vẫn nhận kiểu cũ `9dm://`). Chỉ khi ghép bằng mã PIN của QR điện thoại mới xưng tên "9DMobile" (launcher tự trả lời); ghép tay thì xưng tên máy (Build.MODEL) và nhập mã PIN ở hàng "Ghép không dùng QR" của launcher.
 - Vào thẳng game khi mở app từ biểu tượng; phủ kín màn; tự chọn 1080p/720p 60 FPS; chỉ hiện Cửu Long Tranh Bá.
 - Nút Kết thúc / nút Back: Thoát game (đóng trên PC) / Tạm rời / Huỷ.
 
@@ -58,9 +58,9 @@ tablets: the PC runs the game and Sunshine, the device shows the video and sends
 
 ## What is different from Moonlight
 
-- App name "9D Mobile", applicationId `online.ninedragons.mobile` (root flavor: `online.ninedragons.mobile.root`), 1.1.0 (versionCode 2), red/gold theme.
+- App name "9D Mobile", applicationId `online.ninedragons.mobile` (root flavor: `online.ninedragons.mobile.root`), 1.1.1 (versionCode 3), red/gold theme.
 - On-screen 9D keys (move, resize, saved layout, reset in Settings).
-- QR pairing with the 9D launcher's `9dm://pair?...` code (**Scan QR** button or any camera app); pairs as "9DMobile".
+- QR pairing with the 9D launcher's `ninedm://pair?...` code (**Scan QR** button or any camera app; the old `9dm://` still works). Only a pairing with the QR's PIN uses the name "9DMobile" (the launcher answers it by itself); a manual pairing uses the phone model (Build.MODEL) and its PIN is typed in the launcher's "Pairing without the QR" row.
 - Auto start from the app icon, fill screen, automatic 1080p/720p 60 FPS, only the 9D game in the app grid.
 - Exit key / Back: Quit game (close it on the PC) / Leave for now / Cancel.
 

@@ -235,7 +235,7 @@
     <string name="resolution_prefix_native_portrait">(Dọc)</string>
 
     <!-- 9D Mobile -->
-    <string name="pair_pairing_help">Nhập mã PIN này trên PC (launcher 9D tự nhập khi ghép bằng mã QR).</string>
+    <string name="pair_pairing_help">Nhập mã PIN này trên PC: launcher 9D → Chơi trên điện thoại → hàng \"Ghép không dùng QR\" (hoặc trang web Sunshine). Ghép bằng mã QR thì không cần nhập.</string>
     <string name="title_streaming_settings">Cài đặt stream</string>
     <string name="category_help">Trợ giúp</string>
     <string name="title_setup_guide">Hướng dẫn</string>

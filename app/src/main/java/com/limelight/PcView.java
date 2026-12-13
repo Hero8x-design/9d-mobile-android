@@ -3,6 +3,7 @@ package com.limelight;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.UnknownHostException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.crypto.AndroidCryptoProvider;
@@ -10,6 +11,7 @@ import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.grid.PcGridAdapter;
 import com.limelight.grid.assets.DiskAssetLoader;
+import com.limelight.ninedm.QrPayload;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
@@ -26,19 +28,24 @@ import com.limelight.utils.Dialog;
 import com.limelight.utils.HelpLauncher;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
+import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.AlertDialog;
 import android.app.Service;
 import android.content.ComponentName;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.res.Configuration;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.preference.PreferenceManager;
 import android.view.ContextMenu;
 import android.view.Menu;
@@ -54,12 +61,25 @@ import android.widget.RelativeLayout;
 import android.widget.Toast;
 import android.widget.AdapterView.AdapterContextMenuInfo;
 
+import com.journeyapps.barcodescanner.ScanIntentResult;
+import com.journeyapps.barcodescanner.ScanOptions;
+
 import org.xmlpull.v1.XmlPullParserException;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 public class PcView extends Activity implements AdapterFragmentCallbacks {
+    // 9D Mobile: QR pairing with the 9D launcher
+    public static final String EXTRA_QR = "online.ninedragons.QR";
+    /** Give up waiting for the launcher to enter the PIN after this long */
+    private static final long QR_PAIR_TIMEOUT_MS = 150000;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    /** QR text received before the ComputerManager service was ready */
+    private String pendingQr;
+    /** A QR pairing is being handled (UI thread only) */
+    private boolean qrBusy;
+
     private RelativeLayout noPcFoundLayout;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
@@ -82,6 +102,18 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
                     // Start updates
                     startComputerUpdates();
+
+                    // 9D Mobile: handle a QR code that arrived before the service was ready
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (pendingQr != null) {
+                                String q = pendingQr;
+                                pendingQr = null;
+                                handleQr(q);
+                            }
+                        }
+                    });
 
                     // Force a keypair to be generated early to avoid discovery delays
                     new AndroidCryptoProvider(PcView.this).getClientCertificate();
@@ -140,6 +172,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         ImageButton settingsButton = findViewById(R.id.settingsButton);
         ImageButton addComputerButton = findViewById(R.id.manuallyAddPc);
         ImageButton helpButton = findViewById(R.id.helpButton);
+        ImageButton scanQrButton = findViewById(R.id.scanQrButton);
 
         settingsButton.setOnClickListener(new OnClickListener() {
             @Override
@@ -158,6 +191,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             @Override
             public void onClick(View v) {
                 HelpLauncher.launchSetupGuide(PcView.this);
+            }
+        });
+        scanQrButton.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startQrScan();
             }
         });
 
@@ -189,6 +228,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         // Assume we're in the foreground when created to avoid a race
         // between binding to CMS and onResume()
         inForeground = true;
+
+        // 9D Mobile: opened from a 9dm://pair link (QrLinkActivity)
+        if (savedInstanceState == null) {
+            handleQrIntent(getIntent());
+        }
 
         // Create a GLSurfaceView to fetch GLRenderer unless we have
         // a cached result already.
@@ -411,6 +455,22 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }
 
         Toast.makeText(PcView.this, getResources().getString(R.string.pairing), Toast.LENGTH_SHORT).show();
+
+        // 9D Mobile: QR pairing watchdog. getservercert has no read timeout, so if the
+        // launcher never enters the PIN the phone would wait until Sunshine gives up.
+        final AtomicBoolean pairFinished = new AtomicBoolean(false);
+        final AtomicBoolean pairTimedOut = new AtomicBoolean(false);
+        final Runnable pairWatchdog = new Runnable() {
+            @Override
+            public void run() {
+                if (!pairFinished.get()) {
+                    pairTimedOut.set(true);
+                    Dialog.closeDialogs();
+                    Toast.makeText(PcView.this, R.string.qr_timeout, Toast.LENGTH_LONG).show();
+                }
+            }
+        };
+
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -437,6 +497,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                             // QR pairing: the launcher enters the PIN, nothing to type
                             Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
                                     getResources().getString(R.string.qr_pairing_auto), false);
+                            uiHandler.postDelayed(pairWatchdog, QR_PAIR_TIMEOUT_MS);
                         }
                         else {
                             Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
@@ -491,6 +552,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     message = e.getMessage();
                 }
 
+                pairFinished.set(true);
+                uiHandler.removeCallbacks(pairWatchdog);
+                if (pairTimedOut.get() && !success) {
+                    // The user already saw the timeout message
+                    message = null;
+                }
+
                 Dialog.closeDialogs();
 
                 final String toastMessage = message;
@@ -514,6 +582,188 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 });
             }
         }).start();
+    }
+
+    // ------------------------------------------------------------------
+    // 9D Mobile: QR pairing with the 9D launcher
+
+    private static final int REQUEST_QR_SCAN = 0x9D01;
+
+    private void startQrScan() {
+        // ScanOptions + startActivityForResult instead of IntentIntegrator, which has
+        // androidx.fragment overloads that this (non-AndroidX) app does not ship
+        ScanOptions options = new ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setOrientationLocked(false)
+                .setBeepEnabled(false)
+                .setPrompt(getString(R.string.qr_scan_prompt));
+        try {
+            startActivityForResult(options.createScanIntent(this), REQUEST_QR_SCAN);
+        } catch (Exception e) {
+            e.printStackTrace();
+            Toast.makeText(this, R.string.qr_invalid, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQUEST_QR_SCAN) {
+            ScanIntentResult result = ScanIntentResult.parseActivityResult(resultCode, data);
+            // null contents = the user backed out of the scanner
+            if (result != null && result.getContents() != null) {
+                handleQr(result.getContents());
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleQrIntent(intent);
+    }
+
+    private void handleQrIntent(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String qr = intent.getStringExtra(EXTRA_QR);
+        if (qr != null) {
+            intent.removeExtra(EXTRA_QR);
+            handleQr(qr);
+        }
+    }
+
+    /** UI thread. A QR code only starts a search; pairing always needs the user's OK. */
+    private void handleQr(String raw) {
+        final QrPayload payload;
+        try {
+            payload = QrPayload.parse(raw);
+        } catch (QrPayload.ParseException e) {
+            // Never log the raw text: it contains the PIN
+            LimeLog.warning("QR code rejected: " + e.getMessage());
+            Toast.makeText(this, e.reason == QrPayload.Reason.UNSUPPORTED_VERSION ?
+                    R.string.qr_unsupported : R.string.qr_invalid, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (managerBinder == null) {
+            // Handled once the ComputerManager service is ready
+            pendingQr = raw;
+            return;
+        }
+        if (qrBusy) {
+            return;
+        }
+        qrBusy = true;
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                qrAddAndPair(payload);
+            }
+        }, "QR-Pair").start();
+    }
+
+    /** Background thread: find the PC from the QR hosts, then pair or open its apps. */
+    private void qrAddAndPair(final QrPayload payload) {
+        final ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+        if (binder == null) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    qrBusy = false;
+                    Toast.makeText(PcView.this, R.string.error_manager_not_running, Toast.LENGTH_LONG).show();
+                }
+            });
+            return;
+        }
+
+        SpinnerDialog spinner = SpinnerDialog.displayDialog(this, getString(R.string.qr_title),
+                getString(R.string.qr_searching, payload.pcName), false);
+
+        ComputerDetails found = null;
+        String foundHost = null;
+        try {
+            stopComputerUpdates(true);
+
+            for (String host : payload.hosts) {
+                ComputerDetails details = new ComputerDetails();
+                details.manualAddress = new ComputerDetails.AddressTuple(host, payload.port);
+                try {
+                    if (binder.addComputerBlocking(details)) {
+                        found = details;
+                        foundHost = host;
+                        break;
+                    }
+                } catch (IllegalArgumentException e) {
+                    // OkHttp can throw this for a host it cannot canonicalize
+                    e.printStackTrace();
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            spinner.dismiss();
+        }
+
+        if (found == null) {
+            boolean wrongSubnet = AddComputerManually.isWrongSubnetSiteLocalAddress(payload.hosts.get(0));
+            final String msg = getString(R.string.qr_not_found) +
+                    (wrongSubnet ? "\n\n" + getString(R.string.qr_wrong_subnet) : "");
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    qrBusy = false;
+                    startComputerUpdates();
+                    Dialog.displayDialog(PcView.this, getString(R.string.conn_error_title), msg, false);
+                }
+            });
+            return;
+        }
+
+        final ComputerDetails computer = found;
+        final String host = foundHost;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                qrBusy = false;
+                if (isFinishing()) {
+                    return;
+                }
+
+                if (computer.pairState == PairState.PAIRED) {
+                    // Already paired (e.g. scanned twice): go straight to the game list
+                    doAppList(computer, false, false);
+                    return;
+                }
+
+                new AlertDialog.Builder(PcView.this)
+                        .setTitle(R.string.qr_title)
+                        .setMessage(getString(R.string.qr_confirm, payload.pcName, host))
+                        .setPositiveButton(R.string.qr_pair_ok, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                doPair(computer, payload.pin);
+                            }
+                        })
+                        .setNegativeButton(R.string.applist_menu_cancel, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                startComputerUpdates();
+                            }
+                        })
+                        .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                            @Override
+                            public void onCancel(DialogInterface dialog) {
+                                startComputerUpdates();
+                            }
+                        })
+                        .show();
+            }
+        });
     }
 
     private void doWakeOnLan(final ComputerDetails computer) {

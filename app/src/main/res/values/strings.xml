@@ -96,7 +96,7 @@
     <!-- General strings -->
     <string name="ip_hint">IP address of host PC</string>
     <string name="searching_pc">Searching for PCs on your local network…\n\n
-        On the PC, open the Cửu Long Tranh Bá launcher and press \"Play on phone\". The phone and the PC must be on the same Wi-Fi/LAN.</string>
+        On the PC, open the Cửu Long Tranh Bá launcher and press \"Play on phone\", then tap the QR button here. The phone and the PC must be on the same Wi-Fi/LAN.</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="lost_connection">Lost connection to PC</string>
@@ -276,6 +276,17 @@
     <string name="toast_reset_9d_keys_success">9D keys reset to default</string>
 
     <!-- 9D Mobile: QR pairing -->
+    <string name="qr_scan_button">Scan QR</string>
+    <string name="qr_scan_prompt">Scan the QR code in the 9D launcher (\"Play on phone\" button)</string>
+    <string name="qr_title">Pair with PC</string>
+    <string name="qr_invalid">Invalid QR code</string>
+    <string name="qr_unsupported">This QR code is not supported, please update the app</string>
+    <string name="qr_searching">Looking for PC %1$s…</string>
+    <string name="qr_confirm">Pair with %1$s (%2$s)?</string>
+    <string name="qr_pair_ok">Pair</string>
+    <string name="qr_not_found">Cannot connect to the PC. The phone and the PC must be on the same Wi-Fi/LAN (not a guest network); check the PC firewall.</string>
+    <string name="qr_wrong_subnet">The phone seems to be on a different network than the PC.</string>
+    <string name="qr_timeout">Pairing timed out. Press \"New code\" in the launcher and scan again.</string>
     <string name="qr_pairing_auto">Pairing automatically with the PC…\n\nKeep the 9D launcher open on the PC.</string>
     <string name="qr_expired">The QR code has expired, press \"New code\" in the launcher and scan again.</string>
 

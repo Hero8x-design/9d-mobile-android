@@ -117,7 +117,7 @@
     <string name="yes">Có</string>
     <string name="searching_pc">Đang tìm PC trong mạng LAN…
 \n
-\nTrên PC, mở launcher Cửu Long Tranh Bá và bấm \"Chơi trên điện thoại\". Điện thoại và PC phải chung Wi-Fi/mạng LAN.</string>
+\nTrên PC, mở launcher Cửu Long Tranh Bá và bấm \"Chơi trên điện thoại\", rồi bấm nút QR ở đây. Điện thoại và PC phải chung Wi-Fi/mạng LAN.</string>
     <string name="ip_hint">Địa chỉ IP của PC</string>
     <string name="conn_terminated_msg">Kết nối đã bị chấm dứt</string>
     <string name="conn_terminated_title">Kết nối bị chấm dứt</string>
@@ -261,6 +261,17 @@
     <string name="toast_reset_9d_keys_success">Đã đặt lại nút 9D về mặc định</string>
 
     <!-- 9D Mobile: ghép bằng mã QR -->
+    <string name="qr_scan_button">Quét mã QR</string>
+    <string name="qr_scan_prompt">Quét mã QR trên launcher 9D (nút Chơi trên điện thoại)</string>
+    <string name="qr_title">Ghép với PC</string>
+    <string name="qr_invalid">Mã QR không hợp lệ</string>
+    <string name="qr_unsupported">Mã QR không hỗ trợ, hãy cập nhật app</string>
+    <string name="qr_searching">Đang tìm PC %1$s…</string>
+    <string name="qr_confirm">Ghép với %1$s (%2$s)?</string>
+    <string name="qr_pair_ok">Ghép</string>
+    <string name="qr_not_found">Không kết nối được PC. Điện thoại và PC phải chung Wi-Fi/mạng LAN (không dùng mạng khách); kiểm tra tường lửa.</string>
+    <string name="qr_wrong_subnet">Điện thoại có vẻ đang ở mạng khác với PC.</string>
+    <string name="qr_timeout">Hết thời gian ghép. Bấm \"Tạo mã mới\" trên launcher rồi quét lại.</string>
     <string name="qr_pairing_auto">Đang ghép tự động với PC…\n\nGiữ launcher 9D mở trên PC.</string>
     <string name="qr_expired">Mã QR đã hết hạn, bấm \"Tạo mã mới\" trên launcher rồi quét lại.</string>
 

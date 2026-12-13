@@ -268,5 +268,12 @@ dependencies {
     implementation 'org.jmdns:jmdns:3.6.3'
     implementation 'com.github.cgutman:ShieldControllerExtensions:1.0.1'
 
+    // 9D Mobile: QR scanner (Apache-2.0). zxing core 3.4+ needs API 24, so per the
+    // zxing-android-embedded README for older minSdk we pin core 3.3.0.
+    implementation('com.journeyapps:zxing-android-embedded:4.3.0') { transitive = false }
+    implementation 'com.google.zxing:core:3.3.0'
+    // The scanner's CaptureManager uses ActivityCompat/ContextCompat for the camera permission
+    implementation 'androidx.core:core:1.13.1'
+
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }

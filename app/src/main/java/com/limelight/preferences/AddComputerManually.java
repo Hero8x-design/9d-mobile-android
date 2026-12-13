@@ -55,7 +55,8 @@ public class AddComputerManually extends Activity {
         }
     };
 
-    private boolean isWrongSubnetSiteLocalAddress(String address) {
+    // 9D Mobile: public static so QR pairing (PcView) can give the same hint
+    public static boolean isWrongSubnetSiteLocalAddress(String address) {
         try {
             InetAddress targetAddress = InetAddress.getByName(address);
             if (!(targetAddress instanceof Inet4Address) || !targetAddress.isSiteLocalAddress()) {

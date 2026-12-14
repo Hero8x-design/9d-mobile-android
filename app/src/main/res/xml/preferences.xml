@@ -194,11 +194,7 @@
             android:key="checkbox_9d_auto_resolution"
             android:summary="@string/summary_checkbox_9d_auto_resolution"
             android:title="@string/title_checkbox_9d_auto_resolution" />
-        <CheckBoxPreference
-            android:defaultValue="true"
-            android:key="checkbox_9d_only_game"
-            android:summary="@string/summary_checkbox_9d_only_game"
-            android:title="@string/title_checkbox_9d_only_game" />
+        <!-- 9D Remote: no "show only Cửu Long Tranh Bá" switch, the app is always 9D-only -->
         <CheckBoxPreference
             android:key="checkbox_vibrate_osc"
             android:dependency="checkbox_show_onscreen_controls"

@@ -34,6 +34,7 @@ import com.limelight.nvstream.av.video.VideoDecoderRenderer;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostHttpResponseException;
 import com.limelight.nvstream.http.LimelightCryptoProvider;
+import com.limelight.nvstream.http.NineDApp;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
@@ -306,11 +307,24 @@ public class NvConnection {
                 return false;
             }
         }
-        
+
+        // 9D Remote: the final check before anything is quit, resumed or launched. Whatever
+        // screen, shortcut or intent got us here, the id must be the host's 9D entry in its
+        // current app list (by id, so a stale name cannot pass).
+        NvApp hostApp = NineDApp.findById(h.getAppList(), app.getAppId());
+        if (hostApp == null) {
+            LimeLog.warning("9D Remote: refusing to start app id " + app.getAppId());
+            context.connListener.displayMessage(appContext.getString(com.limelight.R.string.nd_only_9d_app));
+            return false;
+        }
+        int currentGame = h.getCurrentGame(serverInfo);
+
         // If there's a game running, resume it
-        if (h.getCurrentGame(serverInfo) != 0) {
+        if (currentGame != 0) {
             try {
-                if (h.getCurrentGame(serverInfo) == app.getAppId()) {
+                // 9D Remote: resume only when the running app is this (verified 9D) entry;
+                // anything else running is quit first, then the 9D entry is launched
+                if (currentGame == hostApp.getAppId()) {
                     if (!h.launchApp(context, "resume", app.getAppId(), context.negotiatedHdr)) {
                         context.connListener.displayMessage("Failed to resume existing session");
                         return false;

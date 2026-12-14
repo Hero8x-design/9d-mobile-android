@@ -106,8 +106,8 @@ android {
 
         // 9D Mobile: app rieng (applicationId moi) nen danh so lai tu dau.
         // Dua tren Moonlight 12.2 (versionCode 315).
-        versionName "1.1.1"
-        versionCode = 3
+        versionName "1.2.0"
+        versionCode = 4
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
@@ -199,8 +199,8 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
-            resValue "string", "app_label", "9D Mobile (Debug)"
-            resValue "string", "app_label_root", "9D Mobile Root (Debug)"
+            resValue "string", "app_label", "9D Remote (Debug)"
+            resValue "string", "app_label_root", "9D Remote Root (Debug)"
         }
         release {
             // To whomever is releasing/using an APK in release mode with
@@ -235,8 +235,8 @@ android {
             // 9D Mobile: we did exactly what is asked above and use our own
             // applicationId (online.ninedragons.mobile), so the ".unofficial"
             // suffix is no longer needed.
-            resValue "string", "app_label", "9D Mobile"
-            resValue "string", "app_label_root", "9D Mobile Root"
+            resValue "string", "app_label", "9D Remote"
+            resValue "string", "app_label_root", "9D Remote Root"
             if (ksPropsFile.exists()) {
                 signingConfig signingConfigs.release
             }

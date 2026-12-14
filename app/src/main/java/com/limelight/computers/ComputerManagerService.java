@@ -72,8 +72,10 @@ public class ComputerManagerService extends Service {
             synchronized (discoveryServiceConnection) {
                 DiscoveryService.DiscoveryBinder privateBinder = ((DiscoveryService.DiscoveryBinder)binder);
 
-                // Set us as the event listener
-                privateBinder.setListener(createDiscoveryListener());
+                // 9D Remote: no LAN (mDNS) auto-discovery, PCs are only added from the 9D
+                // launcher's QR code. The service stays bound because waitForReady() uses
+                // it as the "service is set up" signal, but it never gets a listener and
+                // discovery is never started.
 
                 // Signal a possible waiter that we're all setup
                 discoveryBinder = privateBinder;
@@ -201,8 +203,7 @@ public class ComputerManagerService extends Service {
             // Set the listener
             ComputerManagerService.this.listener = listener;
 
-            // Start mDNS autodiscovery too
-            discoveryBinder.startDiscovery(MDNS_QUERY_PERIOD_MS);
+            // 9D Remote: no mDNS autodiscovery (saved PCs are still polled below)
 
             synchronized (pollingTuples) {
                 for (PollingTuple tuple : pollingTuples) {
@@ -391,6 +392,8 @@ public class ComputerManagerService extends Service {
         }
     }
 
+    // 9D Remote: unused (LAN auto-discovery is off), kept to stay close to upstream
+    @SuppressWarnings("unused")
     private MdnsDiscoveryListener createDiscoveryListener() {
         return new MdnsDiscoveryListener() {
             @Override

@@ -806,6 +806,17 @@ public class NvHTTP {
     }
     
     public boolean launchApp(ConnectionContext context, String verb, int appId, boolean enableHdr) throws IOException, XmlPullParserException {
+        // 9D Remote: backstop behind NvConnection.startApp(). Only the host's 9D entry may be
+        // launched, and "resume" only while that entry is the one running on the host.
+        if (NineDApp.findById(getAppList(), appId) == null) {
+            LimeLog.warning("9D Remote: launchApp refused for app id " + appId);
+            return false;
+        }
+        if (verb.equals("resume") && getCurrentGame(getServerInfo(true)) != appId) {
+            LimeLog.warning("9D Remote: resume refused, the running app is not app id " + appId);
+            return false;
+        }
+
         // Using an FPS value over 60 causes SOPS to default to 720p60,
         // so force it to 0 to ensure the correct resolution is set. We
         // used to use 60 here but that locked the frame rate to 60 FPS

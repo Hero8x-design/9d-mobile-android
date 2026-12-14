@@ -8,10 +8,12 @@ import android.content.ServiceConnection;
 import android.os.Bundle;
 import android.os.IBinder;
 
+import com.limelight.binding.PlatformBinding;
 import com.limelight.computers.ComputerDatabaseManager;
 import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.NineDApp;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
@@ -108,6 +110,13 @@ public class ShortcutTrampoline extends Activity {
                             }
 
                             if (details.state != ComputerDetails.State.UNKNOWN) {
+                                // 9D Remote: the PC's live app list (we are off the UI thread
+                                // here), to check the shortcut's app id and the running app
+                                final List<NvApp> hostApps =
+                                        details.state == ComputerDetails.State.ONLINE &&
+                                        details.pairState == PairingManager.PairState.PAIRED ?
+                                                fetchHostApps(details) : null;
+
                                 runOnUiThread(new Runnable() {
                                     @Override
                                     public void run() {
@@ -124,10 +133,25 @@ public class ShortcutTrampoline extends Activity {
                                             return;
                                         }
 
-                                        if (details.state == ComputerDetails.State.ONLINE && details.pairState == PairingManager.PairState.PAIRED) {
-                                            
+                                        // 9D Remote: a game shortcut must point at the PC's 9D entry
+                                        // (by id, in the live list); the stream re-checks it too
+                                        final NvApp nineDApp = app != null ?
+                                                NineDApp.findById(hostApps, app.getAppId()) : null;
+
+                                        if (details.state == ComputerDetails.State.ONLINE && details.pairState == PairingManager.PairState.PAIRED &&
+                                                app != null && nineDApp == null) {
+                                            Dialog.displayDialog(ShortcutTrampoline.this,
+                                                    getResources().getString(R.string.conn_error_title),
+                                                    getResources().getString(hostApps == null ?
+                                                            R.string.applist_refresh_error_msg : R.string.nd_only_9d_app),
+                                                    true);
+                                        }
+                                        else if (details.state == ComputerDetails.State.ONLINE && details.pairState == PairingManager.PairState.PAIRED) {
+
                                             // Launch game if provided app ID, otherwise launch app view
                                             if (app != null) {
+                                                // Use the host's own entry (name and HDR flag from the PC)
+                                                app = nineDApp;
                                                 if (details.runningGameId == 0 || details.runningGameId == app.getAppId()) {
                                                     intentStack.add(ServerHelper.createStartIntent(ShortcutTrampoline.this, app, details, managerBinder));
 
@@ -171,15 +195,19 @@ public class ShortcutTrampoline extends Activity {
                                                 i.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK);
                                                 intentStack.add(i);
 
-                                                // Take this intent's data and create an intent to start the app view
-                                                i = new Intent(getIntent());
-                                                i.setClass(ShortcutTrampoline.this, AppView.class);
+                                                // 9D Remote: open the app view with the PC only (no
+                                                // ShowHiddenApps / AutoStart or other extras copied)
+                                                i = new Intent(ShortcutTrampoline.this, AppView.class);
+                                                i.putExtra(AppView.UUID_EXTRA, uuidString);
+                                                i.putExtra(AppView.NAME_EXTRA, details.name);
                                                 intentStack.add(i);
 
-                                                // If a game is running, we'll make the stream the top level activity
-                                                if (details.runningGameId != 0) {
+                                                // If the 9D game is running, we'll make the stream the top level
+                                                // activity (9D Remote: never resume another running app)
+                                                NvApp runningNineD = NineDApp.findById(hostApps, details.runningGameId);
+                                                if (runningNineD != null) {
                                                     intentStack.add(ServerHelper.createStartIntent(ShortcutTrampoline.this,
-                                                            new NvApp(null, details.runningGameId, false), details, managerBinder));
+                                                            runningNineD, details, managerBinder));
                                                 }
 
                                                 // Now start the activities
@@ -221,6 +249,23 @@ public class ShortcutTrampoline extends Activity {
             managerBinder = null;
         }
     };
+
+    /** 9D Remote: the PC's current app list (background thread), or null if it cannot be read. */
+    private List<NvApp> fetchHostApps(ComputerDetails details) {
+        ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+        if (binder == null) {
+            return null;
+        }
+        try {
+            NvHTTP http = new NvHTTP(ServerHelper.getCurrentAddressFromComputer(details),
+                    details.httpsPort, binder.getUniqueId(), details.serverCert,
+                    PlatformBinding.getCryptoProvider(ShortcutTrampoline.this));
+            return http.getAppList();
+        } catch (IOException | XmlPullParserException e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
 
     protected boolean validateInput(String uuidString, String appIdString, String nameString) {
         // Validate PC UUID/Name

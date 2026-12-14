@@ -14,6 +14,7 @@ import com.limelight.grid.assets.DiskAssetLoader;
 import com.limelight.ninedm.QrPayload;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostHttpResponseException;
+import com.limelight.nvstream.http.NineDApp;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
@@ -25,6 +26,7 @@ import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamSettings;
 import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
+import com.limelight.utils.CacheHelper;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.HelpLauncher;
 import com.limelight.utils.ServerHelper;
@@ -159,7 +161,6 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int RESUME_ID = 6;
     private final static int QUIT_ID = 7;
     private final static int VIEW_DETAILS_ID = 8;
-    private final static int FULL_APP_LIST_ID = 9;
     private final static int TEST_NETWORK_ID = 10;
     private final static int GAMESTREAM_EOL_ID = 11;
 
@@ -180,8 +181,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         pcGridAdapter.updateLayoutWithPreferences(this, PreferenceConfiguration.readPreferences(this));
 
         // Setup the list view
+        // 9D Remote: no "add PC by IP" button, PCs are only added by the 9D launcher's QR code
         ImageButton settingsButton = findViewById(R.id.settingsButton);
-        ImageButton addComputerButton = findViewById(R.id.manuallyAddPc);
         ImageButton helpButton = findViewById(R.id.helpButton);
         ImageButton scanQrButton = findViewById(R.id.scanQrButton);
 
@@ -189,13 +190,6 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             @Override
             public void onClick(View v) {
                 startActivity(new Intent(PcView.this, StreamSettings.class));
-            }
-        });
-        addComputerButton.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent i = new Intent(PcView.this, AddComputerManually.class);
-                startActivity(i);
             }
         });
         helpButton.setOnClickListener(new OnClickListener() {
@@ -443,7 +437,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             }
         }
         else {
-            if (computer.details.runningGameId != 0) {
+            // 9D Remote: resume/quit only while the PC runs its 9D entry; no "View All Apps"
+            if (runningNineDApp(computer.details) != null) {
                 menu.add(Menu.NONE, RESUME_ID, 1, getResources().getString(R.string.applist_menu_resume));
                 menu.add(Menu.NONE, QUIT_ID, 2, getResources().getString(R.string.applist_menu_quit));
             }
@@ -451,8 +446,6 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             if (computer.details.nvidiaServer) {
                 menu.add(Menu.NONE, GAMESTREAM_EOL_ID, 3, getResources().getString(R.string.pcview_menu_eol));
             }
-
-            menu.add(Menu.NONE, FULL_APP_LIST_ID, 4, getResources().getString(R.string.pcview_menu_app_list));
         }
 
         menu.add(Menu.NONE, TEST_NETWORK_ID, 5, getResources().getString(R.string.pcview_menu_test_network));
@@ -472,11 +465,54 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         doPair(computer, null);
     }
 
+    /** 9D Remote: pairing is only possible with the 9D launcher's QR code. */
+    private void showScanQrToPair() {
+        if (isFinishing()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.qr_title)
+                .setMessage(R.string.nd_pair_scan_qr)
+                .setPositiveButton(R.string.qr_scan_button, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        startQrScan();
+                    }
+                })
+                .setNegativeButton(R.string.applist_menu_cancel, null)
+                .show();
+    }
+
+    /**
+     * 9D Remote: the running app of a paired PC if it is the PC's 9D entry (from the last
+     * app list seen in this run, else the cached one), or null.
+     */
+    private NvApp runningNineDApp(ComputerDetails details) {
+        if (details.runningGameId == 0) {
+            return null;
+        }
+        String raw = details.rawAppList;
+        if (raw == null && details.uuid != null) {
+            try {
+                raw = CacheHelper.readInputStreamToString(
+                        CacheHelper.openCacheFileForInput(getCacheDir(), "applist", details.uuid));
+            } catch (IOException e) {
+                return null;
+            }
+        }
+        return NineDApp.findById(NineDApp.parse(raw), details.runningGameId);
+    }
+
     /**
      * @param presetPin 9D Mobile: PIN taken from the launcher's QR code (the launcher types
-     *                  the same PIN into Sunshine), or null to show a random PIN as usual
+     *                  the same PIN into Sunshine). 9D Remote: required, a null PIN (no QR
+     *                  code) only tells the user to scan the launcher's QR code.
      */
     private void doPair(final ComputerDetails computer, final String presetPin) {
+        if (presetPin == null) {
+            showScanQrToPair();
+            return;
+        }
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(PcView.this, getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
@@ -622,7 +658,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
                         if (toastSuccess) {
                             // Open the app list after a successful pairing attempt
-                            doAppList(computer, true, false);
+                            doAppList(computer, true);
                         }
                         else {
                             // Start polling again if we're still in the foreground
@@ -819,7 +855,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
                 if (computer.pairState == PairState.PAIRED) {
                     // Already paired (e.g. scanned twice): go straight to the game list
-                    doAppList(computer, false, false);
+                    doAppList(computer, false);
                     return;
                 }
                 if (confirmed) {
@@ -939,13 +975,15 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }).start();
     }
 
-    private void doAppList(ComputerDetails computer, boolean newlyPaired, boolean showHiddenGames) {
-        doAppList(computer, newlyPaired, showHiddenGames, null);
+    private void doAppList(ComputerDetails computer, boolean newlyPaired) {
+        doAppList(computer, newlyPaired, null);
     }
 
-    /** @param autoStartApp app AppView starts by itself once the PC lists it, or null */
-    private void doAppList(ComputerDetails computer, boolean newlyPaired, boolean showHiddenGames,
-                           String autoStartApp) {
+    /**
+     * @param autoStartApp app AppView starts by itself once the PC lists it, or null.
+     *                     9D Remote: there is no "show hidden apps" variant any more.
+     */
+    private void doAppList(ComputerDetails computer, boolean newlyPaired, String autoStartApp) {
         if (computer.state == ComputerDetails.State.OFFLINE) {
             Toast.makeText(PcView.this, getResources().getString(R.string.error_pc_offline), Toast.LENGTH_SHORT).show();
             return;
@@ -959,7 +997,6 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         i.putExtra(AppView.NAME_EXTRA, computer.name);
         i.putExtra(AppView.UUID_EXTRA, computer.uuid);
         i.putExtra(AppView.NEW_PAIR_EXTRA, newlyPaired);
-        i.putExtra(AppView.SHOW_HIDDEN_APPS_EXTRA, showHiddenGames);
         if (autoStartApp != null) {
             i.putExtra(AppView.EXTRA_AUTO_START, autoStartApp);
         }
@@ -1019,7 +1056,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         sAutoChainDone = true;
         autoChainArmed = false;
         LimeLog.info("9D auto start on PC " + target.name);
-        doAppList(target, false, false, AppView.NINE_D_APP_NAME);
+        doAppList(target, false, AppView.NINE_D_APP_NAME);
     }
 
     @Override
@@ -1056,22 +1093,28 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 }, null);
                 return true;
 
-            case FULL_APP_LIST_ID:
-                doAppList(computer.details, false, true);
-                return true;
-
-            case RESUME_ID:
+            case RESUME_ID: {
                 if (managerBinder == null) {
                     Toast.makeText(PcView.this, getResources().getString(R.string.error_manager_not_running), Toast.LENGTH_LONG).show();
                     return true;
                 }
 
-                ServerHelper.doStart(this, new NvApp("app", computer.details.runningGameId, false), computer.details, managerBinder);
+                // 9D Remote: only the 9D entry is resumed (checked again by NvConnection)
+                NvApp running = runningNineDApp(computer.details);
+                if (running == null) {
+                    Toast.makeText(PcView.this, R.string.nd_only_9d_app, Toast.LENGTH_LONG).show();
+                    return true;
+                }
+                ServerHelper.doStart(this, running, computer.details, managerBinder);
                 return true;
+            }
 
             case QUIT_ID:
                 if (managerBinder == null) {
                     Toast.makeText(PcView.this, getResources().getString(R.string.error_manager_not_running), Toast.LENGTH_LONG).show();
+                    return true;
+                }
+                if (runningNineDApp(computer.details) == null) {
                     return true;
                 }
 
@@ -1186,7 +1229,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     // Pair an unpaired machine by default
                     doPair(computer.details);
                 } else {
-                    doAppList(computer.details, false, false);
+                    doAppList(computer.details, false);
                 }
             }
         });

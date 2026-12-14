@@ -26,12 +26,12 @@
 
     <!-- Network test strings -->
     <string name="nettest_title_waiting">Testing Network Connection</string>
-    <string name="nettest_text_waiting">9D Mobile is testing your network connection to determine if any required ports are blocked.\n\nThis may take a few seconds…</string>
+    <string name="nettest_text_waiting">9D Remote is testing your network connection to determine if any required ports are blocked.\n\nThis may take a few seconds…</string>
     <string name="nettest_title_done">Network Test Complete</string>
-    <string name="nettest_text_success">Your network does not appear to be blocking 9D Mobile. If you still have trouble connecting, check your PC\'s firewall settings.\n\nIf you are trying to stream over the Internet, install the Moonlight Internet Hosting Tool on your PC and run the included Internet Streaming Tester to check your PC\'s Internet connection.</string>
-    <string name="nettest_text_inconclusive">The network test could not be performed because none of 9D Mobile\'s connection testing servers were reachable. Check your Internet connection or try again later.</string>
-    <string name="nettest_text_failure">Your device\'s current network connection seems to be blocking 9D Mobile. Streaming over the Internet may not work while connected to this network.\n\nThe following network ports were blocked:\n</string>
-    <string name="nettest_text_blocked">Your device\'s current network connection is blocking 9D Mobile. Streaming over the Internet may not work while connected to this network.</string>
+    <string name="nettest_text_success">Your network does not appear to be blocking 9D Remote. If you still have trouble connecting, check your PC\'s firewall settings.\n\nIf you are trying to stream over the Internet, install the Moonlight Internet Hosting Tool on your PC and run the included Internet Streaming Tester to check your PC\'s Internet connection.</string>
+    <string name="nettest_text_inconclusive">The network test could not be performed because none of 9D Remote\'s connection testing servers were reachable. Check your Internet connection or try again later.</string>
+    <string name="nettest_text_failure">Your device\'s current network connection seems to be blocking 9D Remote. Streaming over the Internet may not work while connected to this network.\n\nThe following network ports were blocked:\n</string>
+    <string name="nettest_text_blocked">Your device\'s current network connection is blocking 9D Remote. Streaming over the Internet may not work while connected to this network.</string>
 
     <!-- Pair messages -->
     <string name="pairing">Pairing…</string>
@@ -67,7 +67,7 @@
 	    Using remote desktop software can also cause this error. Try rebooting your machine or reinstalling GFE.
     </string>
     <string name="title_decoding_error">Video Decoder Crashed</string>
-    <string name="message_decoding_error">9D Mobile has crashed due to an incompatibility with this device\'s video decoder. Try adjusting the streaming settings if the crashes continue.</string>
+    <string name="message_decoding_error">9D Remote has crashed due to an incompatibility with this device\'s video decoder. Try adjusting the streaming settings if the crashes continue.</string>
     <string name="title_decoding_reset">Video Settings Reset</string>
     <string name="message_decoding_reset">Your device\'s video decoder continues to crash at your selected streaming settings. Your streaming settings have been reset to default.</string>
     <string name="error_usb_prohibited">USB access is prohibited by your device administrator. Check your Knox or MDM settings.</string>
@@ -95,7 +95,7 @@
 
     <!-- General strings -->
     <string name="ip_hint">IP address of host PC</string>
-    <string name="searching_pc">Searching for PCs on your local network…\n\n
+    <string name="searching_pc">No PC yet.\n\n
         On the PC, open the Cửu Long Tranh Bá launcher and press \"Play on phone\", then tap the QR button here. The phone and the PC must be on the same Wi-Fi/LAN.</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
@@ -177,12 +177,12 @@
     <string name="summary_seekbar_vibrate_fallback_strength">Amplify or reduce the vibration intensity on your device</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
     <string name="title_seekbar_deadzone">Adjust analog stick deadzone</string>
-    <string name="summary_seekbar_deadzone">Note: Some games can enforce a larger deadzone than what 9D Mobile is configured to use.</string>
+    <string name="summary_seekbar_deadzone">Note: Some games can enforce a larger deadzone than what 9D Remote is configured to use.</string>
     <string name="suffix_seekbar_deadzone">%</string>
     <string name="title_checkbox_xb1_driver">Xbox 360/One USB gamepad driver</string>
     <string name="summary_checkbox_xb1_driver">Enables a built-in USB driver for devices without native Xbox controller support</string>
     <string name="title_checkbox_usb_bind_all">Override native Xbox gamepad support</string>
-    <string name="summary_checkbox_usb_bind_all">Use 9D Mobile\'s USB driver for all supported gamepads, even if native Xbox controller support is present</string>
+    <string name="summary_checkbox_usb_bind_all">Use 9D Remote\'s USB driver for all supported gamepads, even if native Xbox controller support is present</string>
     <string name="title_checkbox_mouse_emulation">Mouse emulation via gamepad</string>
     <string name="summary_checkbox_mouse_emulation">Long pressing the Start button will switch the gamepad into mouse mode</string>
     <string name="title_checkbox_flip_face_buttons">Flip face buttons</string>
@@ -225,7 +225,7 @@
     <string name="title_checkbox_enable_pip">Enable Picture-in-Picture observer mode</string>
     <string name="summary_checkbox_enable_pip">Allows the stream to be viewed (but not controlled) while multitasking</string>
     <string name="title_language_list">Language</string>
-    <string name="summary_language_list">Language to use for 9D Mobile</string>
+    <string name="summary_language_list">Language to use for 9D Remote</string>
     <string name="title_checkbox_small_icon_mode">Use small box art</string>
     <string name="summary_checkbox_small_icon_mode">Smaller box art in the app grid allows more apps to be visible on screen</string>
 
@@ -261,7 +261,7 @@
     <string name="title_troubleshooting">Troubleshooting guide</string>
     <string name="summary_troubleshooting">View tips for diagnosing and fixing common streaming issues</string>
     <string name="title_privacy_policy">Privacy policy</string>
-    <string name="summary_privacy_policy">View 9D Mobile\'s privacy policy</string>
+    <string name="summary_privacy_policy">View 9D Remote\'s privacy policy</string>
 
     <string name="title_streaming_settings">Streaming Settings</string>
 
@@ -282,8 +282,10 @@
     <string name="summary_checkbox_9d_fill_screen">The PC shows the game at the phone\'s shape and the picture fills the screen (no black bars). Toggle in game with the ⛶ key</string>
     <string name="title_checkbox_9d_auto_resolution">Automatic resolution</string>
     <string name="summary_checkbox_9d_auto_resolution">Stream 1920x1080 (or 1280x720 on smaller screens) at 60 FPS; the resolution, FPS and bitrate settings above are ignored</string>
-    <string name="title_checkbox_9d_only_game">Show only Cửu Long Tranh Bá</string>
-    <string name="summary_checkbox_9d_only_game">Hide the other PC apps (Desktop, Steam…). \"View All Apps\" in the PC menu still shows them</string>
+    <!-- 9D Remote: only the 9D game, only PCs paired with the launcher's QR code -->
+    <string name="nd_only_9d_app">9D Remote can only start Cửu Long Tranh Bá.</string>
+    <string name="nd_pc_no_9d_app">This PC has no Cửu Long Tranh Bá entry. On the PC, open the 9D launcher and press \"Play on phone\", then try again.</string>
+    <string name="nd_pair_scan_qr">To pair this PC, scan the QR code in the 9D launcher on the PC (\"Play on phone\" button).</string>
     <string name="nd_auto_start_not_found">Cửu Long Tranh Bá was not found on the PC. Press \"Play on phone\" in the 9D launcher on the PC</string>
     <string name="nd_auto_start_other_running">Another app is running on the PC. Tap Cửu Long Tranh Bá to close it and start the game</string>
     <string name="nd_quit_title">Leave the game?</string>
@@ -354,11 +356,11 @@
     <string name="nd_key_bar_swap">Bar swap</string>
 
     <!-- 9D Mobile: about / license -->
-    <string name="category_about">About 9D Mobile</string>
+    <string name="category_about">About 9D Remote</string>
     <string name="title_about_credit">Based on Moonlight (GPLv3)</string>
-    <string name="summary_about_credit">9D Mobile is a modified version of Moonlight for Android (moonlight-stream.org), free software under the GNU GPL v3. It is not made or endorsed by the Moonlight team.</string>
+    <string name="summary_about_credit">9D Remote is a modified version of Moonlight for Android (moonlight-stream.org), free software under the GNU GPL v3. It is not made or endorsed by the Moonlight team.</string>
     <string name="title_source_code">Source code (GPLv3)</string>
-    <string name="summary_source_code">View the full 9D Mobile source code</string>
+    <string name="summary_source_code">View the full 9D Remote source code</string>
     <!-- Links (not translated). nd_url_source is a PLACEHOLDER until the source is published. -->
     <string name="nd_url_help" translatable="false">https://ninedragons.online/</string>
     <string name="nd_url_moonlight" translatable="false">https://moonlight-stream.org/</string>
@@ -368,7 +370,7 @@
     <string name="toast_controller_type_changed">Gamepad type may be changed due to motion sensor emulation</string>
 
     <!-- Permission justification -->
-    <string name="local_network_rationale">9D Mobile requires local network permissions to communicate with nearby hosts</string>
+    <string name="local_network_rationale">9D Remote requires local network permissions to communicate with nearby hosts</string>
 
     <!-- Array strings -->
     <string name="resolution_360p">360p</string>

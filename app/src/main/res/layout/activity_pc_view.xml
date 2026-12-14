@@ -73,20 +73,8 @@
         android:preferKeepClear="true"
         style="?android:attr/borderlessButtonStyle"/>
     
-    <ImageButton
-        android:id="@+id/manuallyAddPc"
-        android:layout_width="70dp"
-        android:layout_height="65dp"
-        android:cropToPadding="false"
-        android:scaleType="fitXY"
-        android:layout_alignParentTop="true"
-        android:layout_alignParentEnd="true"
-        android:layout_alignParentRight="true"
-        android:src="@drawable/ic_add"
-        android:preferKeepClear="true"
-        style="?android:attr/borderlessButtonStyle"/>
-
-    <!-- 9D Mobile: scan the QR code shown by the 9D launcher -->
+    <!-- 9D Mobile: scan the QR code shown by the 9D launcher.
+         9D Remote: it replaces the "add PC by IP" button (PCs come only from the QR code) -->
     <ImageButton
         android:id="@+id/scanQrButton"
         android:layout_width="70dp"
@@ -95,8 +83,8 @@
         android:scaleType="fitCenter"
         android:padding="8dp"
         android:layout_alignParentTop="true"
-        android:layout_toLeftOf="@id/manuallyAddPc"
-        android:layout_toStartOf="@id/manuallyAddPc"
+        android:layout_alignParentEnd="true"
+        android:layout_alignParentRight="true"
         android:src="@drawable/ic_qr_scan"
         android:contentDescription="@string/qr_scan_button"
         android:preferKeepClear="true"

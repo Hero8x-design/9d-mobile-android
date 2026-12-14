@@ -77,7 +77,7 @@ public class PreferenceConfiguration {
     public static final String NINE_D_AUTO_START_PREF_STRING = "checkbox_9d_auto_start";
     public static final String NINE_D_FILL_PREF_STRING = "checkbox_9d_fill_screen";
     public static final String NINE_D_AUTO_RES_PREF_STRING = "checkbox_9d_auto_resolution";
-    public static final String NINE_D_ONLY_GAME_PREF_STRING = "checkbox_9d_only_game";
+    // 9D Remote: no "only the 9D game" setting any more (old key checkbox_9d_only_game), always on
     /** uuid of the PC the 9D game was last started on (default SharedPreferences) */
     public static final String NINE_D_LAST_PC_PREF_STRING = "9d_last_pc";
 
@@ -126,7 +126,6 @@ public class PreferenceConfiguration {
     public static final boolean DEFAULT_NINE_D_AUTO_START = true;
     public static final boolean DEFAULT_NINE_D_FILL = true;
     public static final boolean DEFAULT_NINE_D_AUTO_RES = true;
-    public static final boolean DEFAULT_NINE_D_ONLY_GAME = true;
 
     public static final int FRAME_PACING_MIN_LATENCY = 0;
     public static final int FRAME_PACING_BALANCED = 1;
@@ -176,7 +175,7 @@ public class PreferenceConfiguration {
     public boolean gamepadMotionSensorsFallbackToDevice;
     public boolean show9dKeys;
     public int nineDKeysOpacity;
-    public boolean nineDAutoStart, nineDFill, nineDAutoResolution, nineDOnlyGame;
+    public boolean nineDAutoStart, nineDFill, nineDAutoResolution;
 
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
@@ -648,7 +647,6 @@ public class PreferenceConfiguration {
         config.nineDAutoStart = prefs.getBoolean(NINE_D_AUTO_START_PREF_STRING, DEFAULT_NINE_D_AUTO_START);
         config.nineDFill = prefs.getBoolean(NINE_D_FILL_PREF_STRING, DEFAULT_NINE_D_FILL);
         config.nineDAutoResolution = prefs.getBoolean(NINE_D_AUTO_RES_PREF_STRING, DEFAULT_NINE_D_AUTO_RES);
-        config.nineDOnlyGame = prefs.getBoolean(NINE_D_ONLY_GAME_PREF_STRING, DEFAULT_NINE_D_ONLY_GAME);
 
         if (config.nineDAutoResolution) {
             // 16:9 like the PC monitor so the host adds no black bars; the phone crops to fill.

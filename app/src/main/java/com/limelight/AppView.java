@@ -2,15 +2,14 @@ package com.limelight;
 
 import java.io.IOException;
 import java.io.StringReader;
-import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 
 import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.grid.AppGridAdapter;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.NineDApp;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
@@ -29,7 +28,6 @@ import android.app.Service;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
-import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
@@ -66,32 +64,29 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     private int lastRunningAppId;
     private boolean suspendGridUpdates;
     private boolean inForeground;
-    private boolean showHiddenApps;
-    private HashSet<Integer> hiddenAppIds = new HashSet<>();
 
     private final static int START_OR_RESUME_ID = 1;
     private final static int QUIT_ID = 2;
     private final static int START_WITH_QUIT = 4;
     private final static int VIEW_DETAILS_ID = 5;
     private final static int CREATE_SHORTCUT_ID = 6;
-    private final static int HIDE_APP_ID = 7;
 
     public final static String HIDDEN_APPS_PREF_FILENAME = "HiddenApps";
 
     public final static String NAME_EXTRA = "Name";
     public final static String UUID_EXTRA = "UUID";
     public final static String NEW_PAIR_EXTRA = "NewPair";
-    public final static String SHOW_HIDDEN_APPS_EXTRA = "ShowHiddenApps";
     // 9D Mobile: name of an app to start as soon as the live app list has it
     public final static String EXTRA_AUTO_START = "online.ninedragons.AutoStart";
-    public final static String NINE_D_APP_NAME = "Cửu Long Tranh Bá";
+    public final static String NINE_D_APP_NAME = NineDApp.NAME;
     private static final long AUTO_START_TIMEOUT_MS = 10000;
 
     /** App to start once it shows up in the app list from the network (set on the UI thread) */
     private volatile String autoStartName;
-    private boolean onlyNineDGame;
     /** rawAppList the PC object already had when this screen opened (not fetched for us) */
     private volatile String staleRawAppList;
+    /** 9D Remote: a fresh app list without the 9D entry already closed this screen */
+    private volatile boolean missingNineDHandled;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable autoStartTimeout = new Runnable() {
         @Override
@@ -131,17 +126,17 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                     shortcutHelper.reportComputerShortcutUsed(computer);
 
                     try {
+                        // 9D Remote: no hidden apps (the grid only ever has the 9D entry,
+                        // which must never be hidden by an old "Hide App" setting)
                         appGridAdapter = new AppGridAdapter(AppView.this,
                                 PreferenceConfiguration.readPreferences(AppView.this),
                                 computer, localBinder.getUniqueId(),
-                                showHiddenApps);
+                                false);
                     } catch (Exception e) {
                         e.printStackTrace();
                         finish();
                         return;
                     }
-
-                    appGridAdapter.updateHiddenApps(hiddenAppIds, true);
 
                     // Now make the binder visible. We must do this after appGridAdapter
                     // is set to prevent us from reaching updateUiWithServerinfo() and
@@ -215,8 +210,9 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         managerBinder.startPolling(new ComputerManagerListener() {
             @Override
             public void notifyComputerUpdated(final ComputerDetails details) {
-                // Do nothing if updates are suspended
-                if (suspendGridUpdates) {
+                // Do nothing if updates are suspended (9D Remote: or the screen is closing
+                // because the PC has no 9D entry)
+                if (suspendGridUpdates || missingNineDHandled) {
                     return;
                 }
 
@@ -260,9 +256,24 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 // 9D Mobile: auto start only from the live list (before the "same as cache"
                 // check below), never from the cache: app ids change when apps.json changes
                 // (each fetch stores a new String, so identity tells a fresh list from an old one)
-                if (details.rawAppList != null && details.rawAppList != staleRawAppList &&
-                        autoStartName != null) {
-                    tryAutoStart(details.rawAppList, details.runningGameId);
+                if (details.rawAppList != null && details.rawAppList != staleRawAppList) {
+                    // 9D Remote: a PC whose live list has no 9D entry cannot be used
+                    if (NineDApp.find(NineDApp.parse(details.rawAppList)) == null) {
+                        missingNineDHandled = true;
+                        autoStartName = null;
+                        AppView.this.runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                uiHandler.removeCallbacks(autoStartTimeout);
+                                Toast.makeText(AppView.this, R.string.nd_pc_no_9d_app, Toast.LENGTH_LONG).show();
+                                finish();
+                            }
+                        });
+                        return;
+                    }
+                    if (autoStartName != null) {
+                        tryAutoStart(details.rawAppList, details.runningGameId);
+                    }
                 }
 
                 // App list is the same or empty
@@ -336,7 +347,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
 
         UiHelper.notifyNewRootView(this);
 
-        showHiddenApps = getIntent().getBooleanExtra(SHOW_HIDDEN_APPS_EXTRA, false);
+        // 9D Remote: the old "ShowHiddenApps" extra (View All Apps) is ignored on purpose
         uuidString = getIntent().getStringExtra(UUID_EXTRA);
 
         // 9D Mobile: auto start request (only once: removed from the intent, kept across recreation)
@@ -347,16 +358,12 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
             autoStartName = getIntent().getStringExtra(EXTRA_AUTO_START);
             getIntent().removeExtra(EXTRA_AUTO_START);
         }
+        // 9D Remote: auto start only ever means the 9D game
+        if (autoStartName != null && !NineDApp.isNineDName(autoStartName)) {
+            autoStartName = null;
+        }
         if (autoStartName != null) {
             uiHandler.postDelayed(autoStartTimeout, AUTO_START_TIMEOUT_MS);
-        }
-        onlyNineDGame = PreferenceManager.getDefaultSharedPreferences(this).getBoolean(
-                PreferenceConfiguration.NINE_D_ONLY_GAME_PREF_STRING,
-                PreferenceConfiguration.DEFAULT_NINE_D_ONLY_GAME);
-
-        SharedPreferences hiddenAppsPrefs = getSharedPreferences(HIDDEN_APPS_PREF_FILENAME, MODE_PRIVATE);
-        for (String hiddenAppIdStr : hiddenAppsPrefs.getStringSet(uuidString, new HashSet<String>())) {
-            hiddenAppIds.add(Integer.parseInt(hiddenAppIdStr));
         }
 
         String computerName = getIntent().getStringExtra(NAME_EXTRA);
@@ -368,21 +375,6 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         // Bind to the computer manager service
         bindService(new Intent(this, ComputerManagerService.class), serviceConnection,
                 Service.BIND_AUTO_CREATE);
-    }
-
-    private void updateHiddenApps(boolean hideImmediately) {
-        HashSet<String> hiddenAppIdStringSet = new HashSet<>();
-
-        for (Integer hiddenAppId : hiddenAppIds) {
-            hiddenAppIdStringSet.add(hiddenAppId.toString());
-        }
-
-        getSharedPreferences(HIDDEN_APPS_PREF_FILENAME, MODE_PRIVATE)
-                .edit()
-                .putStringSet(uuidString, hiddenAppIdStringSet)
-                .apply();
-
-        appGridAdapter.updateHiddenApps(hiddenAppIds, hideImmediately);
     }
 
     private void populateAppGridWithCache() {
@@ -456,7 +448,9 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
 
         menu.setHeaderTitle(selectedApp.app.getAppName());
 
-        if (lastRunningAppId != 0) {
+        // 9D Remote: start/resume/quit only for the 9D entry (the grid has nothing else)
+        boolean isNineD = NineDApp.isNineDName(selectedApp.app.getAppName());
+        if (lastRunningAppId != 0 && isNineD) {
             if (lastRunningAppId == selectedApp.app.getAppId()) {
                 menu.add(Menu.NONE, START_OR_RESUME_ID, 1, getResources().getString(R.string.applist_menu_resume));
                 menu.add(Menu.NONE, QUIT_ID, 2, getResources().getString(R.string.applist_menu_quit));
@@ -466,16 +460,11 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
             }
         }
 
-        // Only show the hide checkbox if this is not the currently running app or it's already hidden
-        if (lastRunningAppId != selectedApp.app.getAppId() || selectedApp.isHidden) {
-            MenuItem hideAppItem = menu.add(Menu.NONE, HIDE_APP_ID, 3, getResources().getString(R.string.applist_menu_hide_app));
-            hideAppItem.setCheckable(true);
-            hideAppItem.setChecked(selectedApp.isHidden);
-        }
+        // 9D Remote: no "Hide App" (the 9D entry must always stay visible)
 
         menu.add(Menu.NONE, VIEW_DETAILS_ID, 4, getResources().getString(R.string.applist_menu_details));
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (isNineD && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // Only add an option to create shortcut if box art is loaded
             // and when we're in grid-mode (not list-mode).
             ImageView appImageView = info.targetView.findViewById(R.id.grid_image);
@@ -504,14 +493,14 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 UiHelper.displayQuitConfirmationDialog(this, new Runnable() {
                     @Override
                     public void run() {
-                        ServerHelper.doStart(AppView.this, app.app, computer, managerBinder);
+                        startApp(app.app);
                     }
                 }, null);
                 return true;
 
             case START_OR_RESUME_ID:
                 // Resume is the same as start for us
-                ServerHelper.doStart(AppView.this, app.app, computer, managerBinder);
+                startApp(app.app);
                 return true;
 
             case QUIT_ID:
@@ -539,19 +528,10 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 Dialog.displayDialog(AppView.this, getResources().getString(R.string.title_details), app.app.toString(), false);
                 return true;
 
-            case HIDE_APP_ID:
-                if (item.isChecked()) {
-                    // Transitioning hidden to shown
-                    hiddenAppIds.remove(app.app.getAppId());
-                }
-                else {
-                    // Transitioning shown to hidden
-                    hiddenAppIds.add(app.app.getAppId());
-                }
-                updateHiddenApps(false);
-                return true;
-
             case CREATE_SHORTCUT_ID:
+                if (!NineDApp.isNineDName(app.app.getAppName())) {
+                    return true;
+                }
                 ImageView appImageView = info.targetView.findViewById(R.id.grid_image);
                 Bitmap appBits = ((BitmapDrawable)appImageView.getDrawable()).getBitmap();
                 if (!shortcutHelper.createPinnedGameShortcut(computer, app.app, appBits)) {
@@ -710,25 +690,18 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
 
     /** Same app name, ignoring case and Unicode composition (Vietnamese accents). */
     public static boolean isSameAppName(String a, String b) {
-        if (a == null || b == null) {
-            return false;
-        }
-        return Normalizer.normalize(a.trim(), Normalizer.Form.NFC)
-                .equalsIgnoreCase(Normalizer.normalize(b.trim(), Normalizer.Form.NFC));
+        return NineDApp.isSameName(a, b);
     }
 
+    /** 9D Remote: only the 9D entry, always (no setting, no "show all" fallback). */
     private List<NvApp> filterNineDApps(List<NvApp> list) {
-        if (!onlyNineDGame || showHiddenApps) {
-            return list;
-        }
         List<NvApp> nineD = new ArrayList<>();
         for (NvApp app : list) {
-            if (isSameAppName(app.getAppName(), NINE_D_APP_NAME)) {
+            if (NineDApp.isNineDName(app.getAppName())) {
                 nineD.add(app);
             }
         }
-        // Old PC setup without the 9D entry: show everything rather than an empty grid
-        return nineD.isEmpty() ? list : nineD;
+        return nineD;
     }
 
     /** Called off the UI thread with a fresh app list from the PC. */
@@ -777,7 +750,13 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     }
 
     private void startApp(NvApp app) {
-        if (computer != null && isSameAppName(app.getAppName(), NINE_D_APP_NAME)) {
+        // 9D Remote: nothing but the 9D entry is ever started (NvConnection checks it again
+        // against the PC's live app list right before the stream starts)
+        if (!NineDApp.isNineDName(app.getAppName())) {
+            Toast.makeText(this, R.string.nd_only_9d_app, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (computer != null) {
             PreferenceManager.getDefaultSharedPreferences(this).edit()
                     .putString(PreferenceConfiguration.NINE_D_LAST_PC_PREF_STRING, computer.uuid)
                     .apply();

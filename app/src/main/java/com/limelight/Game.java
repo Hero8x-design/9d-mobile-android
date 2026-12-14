@@ -164,6 +164,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private boolean displayedFailureDialog = false;
     private boolean connecting = false;
     private boolean connected = false;
+    // 9D Remote: the host ended the stream (the game was closed on the PC)
+    private boolean nineDHostEndedStream = false;
     private boolean autoEnterPip = false;
     private boolean surfaceCreated = false;
     private boolean attemptedConnection = false;
@@ -2408,6 +2410,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void stopConnection() {
         if (connecting || connected) {
+            if (connected && !nineDHostEndedStream) {
+                // 9D Remote: this stream proves the session was alive until now, so a stored
+                // "fit" stays trusted for a quick resume (NineDFrame.sessionFrame)
+                NineDFrame.markSeen(this, getIntent().getStringExtra(EXTRA_PC_UUID), app.getAppId());
+            }
             connecting = connected = false;
             updatePipAutoEnter();
 
@@ -2499,6 +2506,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (!displayedFailureDialog) {
                     displayedFailureDialog = true;
                     LimeLog.severe("Connection terminated: " + errorCode);
+                    nineDHostEndedStream = errorCode == MoonBridge.ML_ERROR_GRACEFUL_TERMINATION;
                     stopConnection();
 
                     // Display the error dialog if it was an unexpected termination.

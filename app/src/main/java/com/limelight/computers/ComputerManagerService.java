@@ -25,6 +25,7 @@ import com.limelight.nvstream.mdns.MdnsComputer;
 import com.limelight.nvstream.mdns.MdnsDiscoveryListener;
 import com.limelight.utils.CacheHelper;
 import com.limelight.utils.NetHelper;
+import com.limelight.utils.NineDFrame;
 import com.limelight.utils.ServerHelper;
 
 import android.app.Service;
@@ -152,6 +153,13 @@ public class ComputerManagerService extends Service {
 
                 dbManager.updateComputer(details);
             }
+        }
+
+        // 9D Remote: a fresh answer from a paired PC tells whether the session whose game frame
+        // this app stored is still the one running (before the listener may resume it)
+        if (details.state == ComputerDetails.State.ONLINE &&
+                details.pairState == PairingManager.PairState.PAIRED && details.uuid != null) {
+            NineDFrame.observeRunning(this, details.uuid, details.runningGameId);
         }
 
         // Don't call the listener if this is a failed lookup of a new PC

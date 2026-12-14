@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
+import com.limelight.LimeLog;
 import com.limelight.preferences.PreferenceConfiguration;
 
 import java.util.ArrayList;
@@ -48,6 +49,24 @@ public final class NineDFrame {
     private static final String KEY_LAST = "last_";
     // + PC uuid + "_" + app id: the frame the running session was opened with (for resume)
     private static final String KEY_SESSION = "session_";
+    // + PC uuid: when this app last saw that session alive (wall clock ms, see markSeen)
+    private static final String KEY_SEEN = "seen_";
+
+    /**
+     * A stored "fit" is only trusted while this app has seen the session alive without a gap
+     * longer than this since it opened it (the launch, the stream itself, then the PC polls
+     * every 1.5 s while the app is open). Over the gap the PC may have ended the game and
+     * another device may have opened a new session with an exact frame; resuming that as "fit"
+     * would crop it, so it is treated as unknown (shown whole, never cropped).
+     */
+    private static final long SEEN_GAP_MS = 60 * 1000;
+    // Polls refresh the seen time at most this often (no disk write every 1.5 s)
+    private static final long SEEN_WRITE_MS = 10 * 1000;
+    // + PC uuid: when this app last launched the game there (wall clock ms)
+    private static final String KEY_LAUNCH = "launch_";
+    // Right after a launch the PC may still report nothing running (a poll already in flight,
+    // the launcher still starting): such answers do not forget the frame just chosen
+    private static final long LAUNCH_GRACE_MS = 30 * 1000;
 
     private NineDFrame() {
     }
@@ -141,17 +160,29 @@ public final class NineDFrame {
         return isKnown(frame) ? frame : FIT;
     }
 
-    /** The frame the running session on this PC was opened with, or null if unknown. */
-    public static String sessionFrame(Context context, String pcUuid, int appId) {
+    /**
+     * The frame the running session on this PC was opened with, or null if unknown. A "fit"
+     * this app has not seen alive without a gap (see {@link #SEEN_GAP_MS}) counts as unknown:
+     * an exact frame is never cropped whatever the session really is, a stale "fit" could be.
+     */
+    public static synchronized String sessionFrame(Context context, String pcUuid, int appId) {
         if (pcUuid == null) {
             return null;
         }
-        String frame = prefs(context).getString(sessionKey(pcUuid, appId), null);
-        return isKnown(frame) ? frame : null;
+        SharedPreferences p = prefs(context);
+        String frame = p.getString(sessionKey(pcUuid, appId), null);
+        if (!isKnown(frame)) {
+            return null;
+        }
+        if (FIT.equals(frame) && !seenRecently(p, pcUuid, System.currentTimeMillis())) {
+            LimeLog.info("9D frame: stored fit for " + pcUuid + " not seen alive lately, resuming as unknown");
+            return null;
+        }
+        return frame;
     }
 
     /** A fresh launch with this frame: remember it for the picker and for resuming. */
-    public static void recordLaunch(Context context, String pcUuid, int appId, String frame) {
+    public static synchronized void recordLaunch(Context context, String pcUuid, int appId, String frame) {
         if (pcUuid == null || !isKnown(frame)) {
             return;
         }
@@ -161,12 +192,52 @@ public final class NineDFrame {
         for (String key : sessionKeysOf(context, pcUuid)) {
             e.remove(key);
         }
+        long now = System.currentTimeMillis();
         e.putString(sessionKey(pcUuid, appId), frame);
+        e.putLong(KEY_SEEN + pcUuid, now);
+        e.putLong(KEY_LAUNCH + pcUuid, now);
         e.apply();
     }
 
-    /** The game was quit on this PC: the next start asks again. */
-    public static void clearSession(Context context, String pcUuid) {
+    /** The game was quit on this PC (or is no longer running): the next start asks again. */
+    public static synchronized void clearSession(Context context, String pcUuid) {
+        if (pcUuid == null) {
+            return;
+        }
+        List<String> keys = sessionKeysOf(context, pcUuid);
+        SharedPreferences p = prefs(context);
+        if (keys.isEmpty() && !p.contains(KEY_SEEN + pcUuid) && !p.contains(KEY_LAUNCH + pcUuid)) {
+            return;
+        }
+        SharedPreferences.Editor e = p.edit();
+        for (String key : keys) {
+            e.remove(key);
+        }
+        e.remove(KEY_SEEN + pcUuid);
+        e.remove(KEY_LAUNCH + pcUuid);
+        e.apply();
+    }
+
+    /**
+     * This app's own stream of the session just ended normally (the user left it, it went to
+     * the background): the session was alive until now.
+     */
+    public static synchronized void markSeen(Context context, String pcUuid, int appId) {
+        if (pcUuid == null) {
+            return;
+        }
+        SharedPreferences p = prefs(context);
+        if (p.contains(sessionKey(pcUuid, appId))) {
+            p.edit().putLong(KEY_SEEN + pcUuid, System.currentTimeMillis()).apply();
+        }
+    }
+
+    /**
+     * A fresh poll of a paired, online PC (ComputerManagerService, every 1.5 s while the app
+     * is open): forgets the stored frame when the PC no longer runs that session's app, and
+     * keeps the seen chain going when it does. A chain with a gap drops a stored "fit".
+     */
+    public static synchronized void observeRunning(Context context, String pcUuid, int runningAppId) {
         if (pcUuid == null) {
             return;
         }
@@ -174,11 +245,41 @@ public final class NineDFrame {
         if (keys.isEmpty()) {
             return;
         }
-        SharedPreferences.Editor e = prefs(context).edit();
-        for (String key : keys) {
-            e.remove(key);
+        SharedPreferences p = prefs(context);
+        String ownKey = sessionKey(pcUuid, runningAppId);
+        long now = System.currentTimeMillis();
+        if (runningAppId == 0 || !keys.contains(ownKey)) {
+            long launched = p.getLong(KEY_LAUNCH + pcUuid, 0);
+            if (launched > 0 && now >= launched && now - launched < LAUNCH_GRACE_MS) {
+                // Our own launch is still on its way
+                return;
+            }
+            LimeLog.info("9D frame: " + pcUuid + " runs app " + runningAppId +
+                    ", not the stored session: forgetting its frame");
+            clearSession(context, pcUuid);
+            return;
         }
-        e.apply();
+
+        if (!seenRecently(p, pcUuid, now)) {
+            if (FIT.equals(p.getString(ownKey, null))) {
+                // Maybe not the session this app opened any more: unknown is safe for both kinds
+                LimeLog.info("9D frame: gap in seeing the session on " + pcUuid + ", stored fit dropped");
+                clearSession(context, pcUuid);
+                return;
+            }
+            // An exact frame is never cropped, keep it and start a new chain
+            p.edit().putLong(KEY_SEEN + pcUuid, now).apply();
+            return;
+        }
+        if (now - p.getLong(KEY_SEEN + pcUuid, 0) >= SEEN_WRITE_MS) {
+            p.edit().putLong(KEY_SEEN + pcUuid, now).apply();
+        }
+    }
+
+    private static boolean seenRecently(SharedPreferences p, String pcUuid, long now) {
+        long seen = p.getLong(KEY_SEEN + pcUuid, 0);
+        // No time stored (older app version) or the clock went back: not trusted
+        return seen > 0 && now >= seen && now - seen <= SEEN_GAP_MS;
     }
 
     private static List<String> sessionKeysOf(Context context, String pcUuid) {

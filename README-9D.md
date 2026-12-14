@@ -19,6 +19,9 @@ Android: PC chạy game và Sunshine, điện thoại nhận hình và gửi tha
   1080p/720p 60 FPS, PC vẽ game theo tỉ lệ điện thoại, điện thoại phủ kín) hoặc 1 cỡ client 1024x768 … 1920x1080 (luồng đúng
   cỡ đó, hiện trọn có viền đen, không cắt; báo launcher qua `gcmap` bit 31). Hợp đồng với launcher:
   `9D-build\tools\launcher\MOBILE-FRAME.md`. Hai ô cũ "Phủ kín màn" / "Tự chọn độ phân giải" đã bỏ.
+  Chỉ hiện các cỡ mà bộ giải mã của máy nhận được. Vào lại game: app dùng khung đã lưu, nhưng "Vừa màn" chỉ được tin
+  khi app thấy phiên đó còn chạy liên tục (khoảng trống tối đa 60 giây); PC không còn chạy game thì khung lưu bị xoá;
+  còn nghi ngờ thì hiện trọn luồng, không cắt.
 - Mở bàn phím trong game: ẩn nút 9D (nhả hết phím đang giữ), hiện dải chữ đã gõ ngay trên bàn phím; đóng bàn phím là nút về.
 - Nút Kết thúc / nút Back: Đổi / mở thêm client / Thoát game (đóng trên PC) / Tạm rời / Huỷ.
 
@@ -71,7 +74,9 @@ tablets: the PC runs the game and Sunshine, the device shows the video and sends
   (1080p/720p 60 FPS stream, the PC draws the game in the phone's shape, the phone crops to fill) or a client size
   1024x768 … 1920x1080 (stream of exactly that size, shown whole with black bars, never cropped; the launcher is told
   through `gcmap` bit 31). Launcher contract: `9D-build\tools\launcher\MOBILE-FRAME.md`. The old "Fill the phone screen" /
-  "Automatic resolution" settings are gone.
+  "Automatic resolution" settings are gone. Only sizes the phone's decoder accepts are offered. Resuming uses the
+  stored frame, but "Fit" is only trusted while the app has seen that session running without a gap (at most 60 s);
+  a PC that no longer runs the game drops the stored frame; when in doubt the stream is shown whole, never cropped.
 - Opening the keyboard in game hides the 9D keys (everything held is released) and shows what you type in a bar right
   above the keyboard; closing the keyboard brings the keys back.
 - Exit key / Back: Switch / open another client / Quit game (close it on the PC) / Leave for now / Cancel.

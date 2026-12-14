@@ -2315,7 +2315,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             view.requestUnbufferedDispatch(event);
         }
 
-        return handleMotionEvent(view, event);
+        // 9D Mobile: the camera pad lets go of the right mouse button before the stream
+        // input moves the cursor or clicks for this finger (sent first, so queued first)
+        NineDKeyOverlay overlay = nineDOverlay;
+        if (overlay != null) {
+            overlay.onStreamTouch(view, event);
+        }
+
+        boolean handled = handleMotionEvent(view, event);
+
+        if (overlay != null && !handled && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            // Not taken: this view gets no more events for the gesture, so don't wait for them
+            overlay.onStreamGestureDropped(view);
+        }
+        return handled;
     }
 
     @Override

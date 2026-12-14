@@ -800,7 +800,11 @@ public class NineDKeyOverlay {
     //    may have drifted too far, the button is released, the cursor is parked again and
     //    the button pressed again (on the other of two points, so Windows never sees a
     //    double click, which opens the party menu on a player);
-    //  - on release the button goes up first, then the cursor goes back.
+    //  - on release the button goes up first, then the cursor goes back;
+    //  - while a finger is on the stream (tap to walk / attack with the other hand) the
+    //    stream input owns the cursor: the button goes up at once, nothing is pressed
+    //    until all stream fingers are up (plus a short wait for the stream's own clicks),
+    //    then the camera finger must move a little again to start a new drag.
 
     private static final int CAM_IDLE = 0;
     /** Finger down, not moved enough yet: nothing sent */
@@ -813,6 +817,9 @@ public class NineDKeyOverlay {
     private static final int CAM_RECENTER_UP = 4;
     /** Cursor re-parked, the right button is pressed again after CAM_PRESS_DELAY_MS */
     private static final int CAM_RECENTER_PARKED = 5;
+    /** A finger is (or was just) on the stream: the camera finger is followed but nothing
+     *  is sent; it goes back to CAM_TRACKING once the stream is free */
+    private static final int CAM_PAUSED = 6;
 
     /** Finger movement (dp) before the drag starts */
     private static final float CAM_START_DP = 8f;
@@ -832,6 +839,9 @@ public class NineDKeyOverlay {
     /** Two safe points (fractions of the video), used in turn; 1% apart (> 8 px) */
     private static final float[] CAM_PARK_X = {0.50f, 0.51f};
     private static final float CAM_PARK_Y = 0.33f;
+    /** Wait after the last stream finger is up before the pad may press again: longer than
+     *  the stream's delayed left button up (100 ms, AbsoluteTouchContext) */
+    private static final long CAM_STREAM_FREE_DELAY_MS = 150;
 
     private NineDKeyView camView;
     private int camPhase = CAM_IDLE;
@@ -845,7 +855,16 @@ public class NineDKeyOverlay {
     private boolean camRmbDown;
     /** The cursor is on a park point and has not been put back yet */
     private boolean camCursorParked;
-    private int camNextPark;
+    /** Park point the cursor was last put on */
+    private int camParkIdx;
+    /** Park point of the last right button press: the next press is always on the other
+     *  one, even when drags were cancelled between (no Windows double click) */
+    private int camLastPressIdx = 1;
+    /** Fingers on the stream, by the view that gets them (each view gets its own split
+     *  touch stream); set from each event so a lost event heals on the next one */
+    private final Map<View, Integer> streamFingers = new HashMap<>();
+    /** The pad may not press before this time (uptime ms), see CAM_STREAM_FREE_DELAY_MS */
+    private long camStreamFreeAt;
 
     private final Runnable camStepRunnable = new Runnable() {
         @Override
@@ -857,7 +876,8 @@ public class NineDKeyOverlay {
         @Override
         public void run() {
             // Only when no new drag has parked the cursor again meanwhile
-            if (!destroyed && camCursorParked && (camPhase == CAM_IDLE || camPhase == CAM_TRACKING)) {
+            if (!destroyed && camCursorParked
+                    && (camPhase == CAM_IDLE || camPhase == CAM_TRACKING || camPhase == CAM_PAUSED)) {
                 camCursorParked = false;
                 sink.restoreCursor();
             }
@@ -880,7 +900,8 @@ public class NineDKeyOverlay {
             cameraEnd();
         }
         camView = view;
-        camPhase = CAM_TRACKING;
+        // A finger on the stream owns the cursor: wait until it is up
+        camPhase = streamBusy() ? CAM_PAUSED : CAM_TRACKING;
         camStartX = camLastX = x;
         camStartY = camLastY = y;
         camAccX = camAccY = 0f;
@@ -923,6 +944,16 @@ public class NineDKeyOverlay {
             case CAM_DRAGGING:
                 cameraFlush();
                 break;
+            case CAM_PAUSED:
+                // Nothing is sent for the movement while the stream had a finger; once it
+                // is free, start over as a new drag from here (small threshold again)
+                camAccX = camAccY = 0f;
+                if (!streamBusy()) {
+                    camPhase = CAM_TRACKING;
+                    camStartX = x;
+                    camStartY = y;
+                }
+                break;
             default:
                 // Arming / re-parking: keep the movement for after the press
                 break;
@@ -937,9 +968,94 @@ public class NineDKeyOverlay {
     }
 
     private void parkCursor() {
-        sink.cursorTo(CAM_PARK_X[camNextPark], CAM_PARK_Y);
-        camNextPark = 1 - camNextPark;
+        // Not the point of the last press, so two presses in a row are never on the same
+        // point (a drag cancelled before its press does not change the turn)
+        camParkIdx = 1 - camLastPressIdx;
+        sink.cursorTo(CAM_PARK_X[camParkIdx], CAM_PARK_Y);
         camCursorParked = true;
+    }
+
+    /** A finger is on the stream, or one was lifted less than CAM_STREAM_FREE_DELAY_MS ago */
+    private boolean streamBusy() {
+        return !streamFingers.isEmpty() || SystemClock.uptimeMillis() < camStreamFreeAt;
+    }
+
+    /**
+     * Called by the activity for each finger event on the stream (before it is handled),
+     * so the pad never holds the right button while the stream input moves the cursor
+     * or clicks: the button goes up at once and the drag waits until the stream is free.
+     *
+     * @param source the view that got the event (each view has its own touch stream)
+     */
+    public void onStreamTouch(View source, MotionEvent event) {
+        int fingers;
+        boolean newFinger = false;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN:
+                newFinger = true;
+                fingers = event.getPointerCount();
+                break;
+            case MotionEvent.ACTION_MOVE:
+                fingers = event.getPointerCount();
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                fingers = event.getPointerCount() - 1;
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                fingers = 0;
+                break;
+            default:
+                return;
+        }
+
+        boolean hadFingers = !streamFingers.isEmpty();
+        if (fingers > 0) {
+            streamFingers.put(source, fingers);
+        }
+        else {
+            streamFingers.remove(source);
+        }
+        if (hadFingers && streamFingers.isEmpty()) {
+            // Let the stream's own (delayed) button ups go first
+            camStreamFreeAt = SystemClock.uptimeMillis() + CAM_STREAM_FREE_DELAY_MS;
+        }
+
+        if (newFinger) {
+            cameraPauseForStream();
+        }
+    }
+
+    /** The activity did not take a gesture's first event: that view gets nothing more. */
+    public void onStreamGestureDropped(View source) {
+        if (streamFingers.remove(source) != null && streamFingers.isEmpty()) {
+            camStreamFreeAt = SystemClock.uptimeMillis() + CAM_STREAM_FREE_DELAY_MS;
+        }
+    }
+
+    /** Right button up at once, no timed press; the drag goes on after the stream is free. */
+    private void cameraPauseForStream() {
+        if (camPhase == CAM_IDLE || camPhase == CAM_PAUSED) {
+            // (A cursor still parked from an ended drag goes back by its pending restore)
+            return;
+        }
+        handler.removeCallbacks(camStepRunnable);
+        if (camRmbDown) {
+            // Queued before anything the stream sends for this finger
+            camRmbDown = false;
+            sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, false);
+        }
+        camPhase = CAM_PAUSED;
+        camAccX = camAccY = 0f;
+        camDriftX = camDriftY = 0;
+        if (camCursorParked && !destroyed) {
+            // Back to where the stream input put it, after the release like cameraEnd();
+            // the stream's own positions for this finger then win (the restore resends the
+            // last stream position, so it never undoes them)
+            handler.removeCallbacks(camRestoreRunnable);
+            handler.postDelayed(camRestoreRunnable, CAM_RELEASE_DELAY_MS);
+        }
     }
 
     /** Timed steps: press after arming, re-park after a release, press after re-parking. */
@@ -951,8 +1067,14 @@ public class NineDKeyOverlay {
         switch (camPhase) {
             case CAM_ARMING:
             case CAM_RECENTER_PARKED:
+                if (streamBusy()) {
+                    // (onStreamTouch already paused the drag; never press under a finger)
+                    cameraPauseForStream();
+                    break;
+                }
                 sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, true);
                 camRmbDown = true;
+                camLastPressIdx = camParkIdx;
                 camDriftX = camDriftY = 0;
                 camPhase = CAM_DRAGGING;
                 cameraFlush();

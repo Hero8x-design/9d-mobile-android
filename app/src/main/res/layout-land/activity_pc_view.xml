@@ -25,6 +25,7 @@
             android:layout_centerHorizontal="true">
             <ProgressBar
                 android:id="@+id/pcs_loading"
+                android:visibility="gone"
                 android:layout_width="75dp"
                 android:layout_height="75dp"
                 android:indeterminate="true"/>

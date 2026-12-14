@@ -22,8 +22,14 @@ Android: PC chạy game và Sunshine, điện thoại nhận hình và gửi tha
   Chỉ hiện các cỡ mà bộ giải mã của máy nhận được. Vào lại game: app dùng khung đã lưu, nhưng "Vừa màn" chỉ được tin
   khi app thấy phiên đó còn chạy liên tục (khoảng trống tối đa 60 giây); PC không còn chạy game thì khung lưu bị xoá;
   còn nghi ngờ thì hiện trọn luồng, không cắt.
-- Mở bàn phím trong game: ẩn nút 9D (nhả hết phím đang giữ), hiện dải chữ đã gõ ngay trên bàn phím; đóng bàn phím là nút về.
+- Mở bàn phím trong game: ẩn nút 9D (nhả hết phím đang giữ), hiện dải chữ đã gõ ngay trên bàn phím (nút **Đóng** ở
+  cuối dải); đóng bàn phím là nút về.
 - Nút Kết thúc / nút Back: Đổi / mở thêm client / Thoát game (đóng trên PC) / Tạm rời / Huỷ.
+- 1.2.1: cột trái từ trên xuống Gần, Xa, Thoát, Chat, Camera (bố cục cũ đã lưu của các nút này và hàng trên cùng
+  được đưa về mặc định 1 lần); vị trí mặc định tránh tai thỏ/lỗ camera. Nút **Client** (hàng trên cùng, trái nút
+  Kết thúc) gửi F24 = mở màn "Đổi client" của launcher; lúc đó các nút 9D ẩn, chỉ còn Client và nút **Hiện phím**;
+  nút về sau lần chạm kế tiếp lên luồng hình, khi bấm Client lần nữa, bấm Hiện phím, sau 60 giây, hoặc khi luồng
+  bắt đầu/kết thúc. Camera: gửi mỗi khung hình (Choreographer), làm mượt nhẹ, bù dần phần bị dồn khi đặt lại con trỏ.
 
 ## Tự build
 
@@ -78,8 +84,13 @@ tablets: the PC runs the game and Sunshine, the device shows the video and sends
   stored frame, but "Fit" is only trusted while the app has seen that session running without a gap (at most 60 s);
   a PC that no longer runs the game drops the stored frame; when in doubt the stream is shown whole, never cropped.
 - Opening the keyboard in game hides the 9D keys (everything held is released) and shows what you type in a bar right
-  above the keyboard; closing the keyboard brings the keys back.
+  above the keyboard (with a **Close** button); closing the keyboard brings the keys back.
 - Exit key / Back: Switch / open another client / Quit game (close it on the PC) / Leave for now / Cancel.
+- 1.2.1: left column top to bottom Near, Far, Close, Chat, Camera (saved places of these keys and of the top line are
+  reset once); default places avoid the notch / camera hole. A **Client** key (top line, left of Exit) sends F24 = the
+  launcher's "Switch client" screen; meanwhile the 9D keys are hidden except Client and a **Show keys** pill; they come
+  back after the next tap on the stream, Client again, Show keys, 60 s, or when the stream starts/ends. Camera pad: sent
+  once per display frame (Choreographer), lightly smoothed, a re-park backlog is caught up gradually.
 
 ## Building
 

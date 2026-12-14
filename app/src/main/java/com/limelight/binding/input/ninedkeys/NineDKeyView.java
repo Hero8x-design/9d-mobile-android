@@ -273,6 +273,7 @@ public class NineDKeyView extends View {
             case KEYBOARD_TOGGLE:
             case FILL_TOGGLE:
             case QUIT:
+            case CLIENT_SWITCH:
                 pressedKey = true;
                 break;
         }
@@ -318,6 +319,11 @@ public class NineDKeyView extends View {
             case QUIT:
                 if (wasPressed && !cancelled) {
                     overlay.requestQuit();
+                }
+                break;
+            case CLIENT_SWITCH:
+                if (wasPressed && !cancelled) {
+                    overlay.requestClientSwitch();
                 }
                 break;
         }

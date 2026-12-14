@@ -310,6 +310,11 @@
     <string name="nd_key_keyboard">Keys</string>
     <string name="nd_key_fill">Fill</string>
     <string name="nd_key_exit">Exit</string>
+    <!-- 9D Remote 1.2.1: on-screen switch / open client key (sends F24 to the launcher) -->
+    <string name="nd_key_client">Client</string>
+    <!-- While the PC's "Switch client" screen is open the 9D keys are hidden; this shows them -->
+    <string name="nd_show_keys">Show keys</string>
+    <string name="nd_typed_close">Close</string>
 
     <!-- 9D Mobile: QR pairing -->
     <string name="qr_scan_button">Scan QR</string>

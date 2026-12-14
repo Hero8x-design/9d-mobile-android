@@ -38,6 +38,14 @@ public final class NineDKeyDefaults {
 
     public static final int ID_EDIT = 100;
     public static final int ID_MENU = 101;
+    public static final int ID_CLIENT = 124;
+    /**
+     * Keys whose saved places are dropped once when coming from layout version 1 (1.2.1):
+     * the left column (Gần / Xa moved above Thoát / Chat, the Camera pad lower) and the top
+     * line (the new Client key goes left of ⏻), so no new default lands on an old saved place.
+     */
+    public static final int[] RESET_IN_LAYOUT_2 = {ID_EDIT, ID_MENU, 102, 103, 104, 105, 106, 121, 122, 123};
+    public static final int LAYOUT_VERSION = 2;
 
     // Size of the small menu keys (fraction of the overlay height)
     private static final float MENU_KEY_SIZE = 0.08f;
@@ -71,20 +79,28 @@ public final class NineDKeyDefaults {
         // (design: 4.2%, widened so keys do not overlap on squarish screens)
         float keyW = MENU_KEY_SIZE * 100f / (aspect > 0 ? aspect : 16f / 9f);
         float step = Math.max(4.2f, keyW * 1.1f);
-        // Design: ✎ at 24%, ☰ at 29%, menu keys from 34%. Pushed right when the keys are wider.
-        float menuToggleX = EDIT_X + Math.max(5f, step);
+        // Top line, left to right: Client, ⏻, ⛶, ⌨, ✎, ☰, then the menu keys. Design: ✎ at
+        // 24%, the others one step apart. On squarish screens (wider keys) Client would start
+        // left of the screen: the whole line is pushed right so it starts at 1%.
+        float topStep = Math.max(5f, step);
+        float shift = Math.max(0f, 1f - (EDIT_X - 4 * topStep));
+        float editX = EDIT_X + shift;
+        float menuToggleX = editX + Math.max(5f, step);
         float menuStartX = Math.max(34f, menuToggleX + step);
         // Columns that fit before the right-hand keys (B / Tab start at 92%)
         int columns = Math.max(1, (int) Math.floor((MENU_RIGHT_LIMIT - keyW - menuStartX) / step) + 1);
 
         // Always visible keys
-        list.add(k(ID_EDIT, 0, "✎", 0, Kind.EDIT_TOGGLE, GROUP_ALWAYS, EDIT_X, 1, 8));
+        list.add(k(ID_EDIT, 0, "✎", 0, Kind.EDIT_TOGGLE, GROUP_ALWAYS, editX, 1, 8));
         list.add(k(ID_MENU, 0, "☰", 0, Kind.MENU_TOGGLE, GROUP_ALWAYS, menuToggleX, 1, 8));
-        list.add(k(102, R.string.nd_key_esc, "Esc", VK_ESCAPE, Kind.TAP, GROUP_ALWAYS, 1, 16, 10));
-        list.add(k(103, R.string.nd_key_chat, "Enter", VK_RETURN, Kind.TAP, GROUP_ALWAYS, 1, 30, 10));
-        list.add(k(104, R.string.nd_key_camera, "", 0, Kind.CAMERA_STICK, GROUP_ALWAYS, 1, 46, 26));
-        list.add(k(105, R.string.nd_key_zoom_in, "Home", VK_HOME, Kind.HOLD, GROUP_ALWAYS, 14, 46, 8));
-        list.add(k(106, R.string.nd_key_zoom_out, "End", VK_END, Kind.HOLD, GROUP_ALWAYS, 14, 64, 8));
+        // Left column, top to bottom (1.2.1): Gần / Xa right above Thoát / Chat, then the
+        // Camera pad. It starts below the top line (which ends at 9%), so the two never meet
+        // whatever the screen shape; the pad ends at 79.5%.
+        list.add(k(105, R.string.nd_key_zoom_in, "Home", VK_HOME, Kind.HOLD, GROUP_ALWAYS, 1, 11, 8));
+        list.add(k(106, R.string.nd_key_zoom_out, "End", VK_END, Kind.HOLD, GROUP_ALWAYS, 1, 20.5f, 8));
+        list.add(k(102, R.string.nd_key_esc, "Esc", VK_ESCAPE, Kind.TAP, GROUP_ALWAYS, 1, 30, 10));
+        list.add(k(103, R.string.nd_key_chat, "Enter", VK_RETURN, Kind.TAP, GROUP_ALWAYS, 1, 41.5f, 10));
+        list.add(k(104, R.string.nd_key_camera, "", 0, Kind.CAMERA_STICK, GROUP_ALWAYS, 1, 53.5f, 26));
         list.add(k(110, R.string.nd_key_pickup, "Space", VK_SPACE, Kind.TAP, GROUP_ALWAYS, 88, 72, 16));
         list.add(k(111, R.string.nd_key_attack, "A", 0x41, Kind.TAP, GROUP_ALWAYS, 80, 82, 13));
         list.add(k(112, 0, "1", 0x31, Kind.TAP, GROUP_ALWAYS, 73, 84, 11));
@@ -97,14 +113,17 @@ public final class NineDKeyDefaults {
         list.add(mod(119, R.string.nd_key_qinggong, "Alt", VK_LMENU, KeyboardPacket.MODIFIER_ALT, 66, 74, 9));
         list.add(k(120, R.string.nd_key_auto, "B", 0x42, Kind.TAP, GROUP_ALWAYS, 92, 18, 10));
 
-        // Keyboard / fill / quit, left of ✎ on the top line (19%, 14%, 9% at 16:9)
-        float topStep = Math.max(5f, step);
+        // Keyboard / fill / quit / client, left of ✎ on the top line (19%, 14%, 9%, 4% at 16:9).
+        // Client (1.2.1) = the "Switch / open another client" menu entry as a key; it stays
+        // visible while the PC's switch screen is open (a second tap closes that screen).
         list.add(k(121, R.string.nd_key_keyboard, "⌨", 0, Kind.KEYBOARD_TOGGLE, GROUP_ALWAYS,
-                EDIT_X - topStep, 1, 8));
+                editX - topStep, 1, 8));
         list.add(k(122, R.string.nd_key_fill, "⛶", 0, Kind.FILL_TOGGLE, GROUP_ALWAYS,
-                EDIT_X - 2 * topStep, 1, 8));
+                editX - 2 * topStep, 1, 8));
         list.add(k(123, R.string.nd_key_exit, "⏻", 0, Kind.QUIT, GROUP_ALWAYS,
-                EDIT_X - 3 * topStep, 1, 8));
+                editX - 3 * topStep, 1, 8));
+        list.add(k(ID_CLIENT, R.string.nd_key_client, "⇄", 0, Kind.CLIENT_SWITCH, GROUP_ALWAYS,
+                editX - 4 * topStep, 1, 8));
 
         // Menu keys (group 1), x = menuStartX + i * step. Rows that do not fit
         // in "columns" keys wrap onto the next line (only on squarish screens).

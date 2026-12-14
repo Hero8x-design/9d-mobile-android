@@ -2,18 +2,23 @@ package com.limelight.binding.input.ninedkeys;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.util.TypedValue;
+import android.view.Choreographer;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -44,6 +49,8 @@ public class NineDKeyOverlay {
     /** SharedPreferences file of the key layout (cleared by the "reset" setting) */
     public static final String PREFS = "OSC_9D";
     private static final String PREF_MENU_OPEN = "menu_open";
+    /** Default layout version the saved places were made with (missing = 1) */
+    private static final String PREF_LAYOUT_VERSION = "layout_version";
 
     /** A key tap shorter than this is stretched so the game sees it */
     private static final long MIN_HOLD_MS = 70;
@@ -79,6 +86,28 @@ public class NineDKeyOverlay {
 
     /** Overlay size the current key views were built for (0 = none yet) */
     private int builtW, builtH;
+    /** Display cutout (notch / camera hole) insets the default places were fitted into */
+    private final Rect builtSafe = new Rect();
+
+    // PC "Switch client" screen (MOBILE-CLIENT-SWITCH.md): the keys are hidden while it is open
+    /** The switch screen is (believed to be) open: only Client + "Hiện phím" are shown */
+    private boolean chooserMode;
+    private TextView showKeysPill;
+    /** The launcher closes its switch screen after 60 s without a tap; a little later here */
+    private static final long CHOOSER_TIMEOUT_MS = 61000;
+    /** After a tap on the stream: the launcher acts on the button up, then the keys come back */
+    private static final long CHOOSER_TAP_SHOW_DELAY_MS = 300;
+    /** A press longer than this is not a tap (long press = right click in the touch input) */
+    private static final long CHOOSER_TAP_MAX_MS = 1000;
+    private boolean chooserTapCandidate;
+    private long chooserTapDownTime;
+    private float chooserTapX, chooserTapY;
+    private final Runnable chooserExitRunnable = new Runnable() {
+        @Override
+        public void run() {
+            exitChooserMode();
+        }
+    };
     /** Rebuilds the keys once the overlay has really been laid out at a new size */
     private final View.OnLayoutChangeListener parentLayoutListener;
     private final Runnable relayoutRunnable;
@@ -108,6 +137,7 @@ public class NineDKeyOverlay {
         this.prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         this.menuOpen = prefs.getBoolean(PREF_MENU_OPEN, false);
         this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+        migrateLayout();
 
         // onConfigurationChanged (PiP exit, split screen, fold/unfold, DeX resize) runs
         // before the overlay is laid out at the new size, so refreshLayout() may still see
@@ -164,25 +194,36 @@ public class NineDKeyOverlay {
         }
         builtW = w;
         builtH = h;
+        // Default places are fitted into the part of the screen that no notch / camera hole
+        // covers (the window may draw under it); saved places are where the user put them
+        Rect safe = readSafeInsets(w, h);
+        builtSafe.set(safe);
+        int safeW = Math.max(1, w - safe.left - safe.right);
+        int safeH = Math.max(1, h - safe.top - safe.bottom);
 
-        List<NineDKeySpec> specs = NineDKeyDefaults.create(w / (float) h);
+        List<NineDKeySpec> specs = NineDKeyDefaults.create(safeW / (float) safeH);
         for (NineDKeySpec spec : specs) {
             NineDKeyView view = new NineDKeyView(context, this, spec);
             view.setOpacity(opacity);
 
-            // Default position, replaced by the saved one if there is a valid one
-            float fx = spec.x, fy = spec.y, fs = spec.size;
+            int size, left, top;
             float[] saved = loadPosition(spec.id);
             if (saved != null) {
-                fx = saved[0];
-                fy = saved[1];
-                fs = saved[2];
+                // Saved place: fractions of the whole overlay
+                size = clamp(Math.round(saved[2] * h), 1, Math.min(w, h));
+                left = Math.round(saved[0] * w);
+                top = Math.round(saved[1] * h);
             }
-
-            int size = clamp(Math.round(fs * h), 1, Math.min(w, h));
+            else {
+                // Default place: fractions of the safe area (same as the whole overlay when
+                // nothing is cut out)
+                size = clamp(Math.round(spec.size * safeH), 1, Math.min(safeW, safeH));
+                left = safe.left + Math.round(spec.x * safeW);
+                top = safe.top + Math.round(spec.y * safeH);
+            }
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
-            lp.leftMargin = clamp(Math.round(fx * w), 0, w - size);
-            lp.topMargin = clamp(Math.round(fy * h), 0, h - size);
+            lp.leftMargin = clamp(left, 0, w - size);
+            lp.topMargin = clamp(top, 0, h - size);
             parent.addView(view, lp);
             views.add(view);
 
@@ -192,6 +233,14 @@ public class NineDKeyOverlay {
             }
         }
 
+        // "Hiện phím" pill, shown next to the Client key while the PC's switch screen is open
+        if (showKeysPill != null) {
+            parent.removeView(showKeysPill);
+        }
+        showKeysPill = createShowKeysPill();
+        parent.addView(showKeysPill, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+
         // The edit bar goes last so it is drawn above the keys
         if (editBar != null) {
             parent.removeView(editBar);
@@ -200,11 +249,84 @@ public class NineDKeyOverlay {
         parent.addView(editBar, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // A notch that moves (landscape turned the other way round) changes no size, so
+            // no layout change reports it: the insets do. Never consumed here.
+            editBar.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override
+                public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                    handler.removeCallbacks(safeAreaCheckRunnable);
+                    handler.post(safeAreaCheckRunnable);
+                    return insets;
+                }
+            });
+        }
 
         applyVisibility();
     }
 
+    /** Rebuilds when the cutout insets differ from the ones the default places were fitted to */
+    private final Runnable safeAreaCheckRunnable = new Runnable() {
+        @Override
+        public void run() {
+            int w = parent.getWidth(), h = parent.getHeight();
+            if (!destroyed && w > 0 && h > 0 && builtW > 0 && !readSafeInsets(w, h).equals(builtSafe)) {
+                refreshLayout();
+            }
+        }
+    };
+
+    /**
+     * Display cutout insets over the overlay (px, never negative), so default keys are never
+     * put under a notch or camera hole. Zero when the window is kept clear of the cutout.
+     */
+    private Rect readSafeInsets(int w, int h) {
+        Rect r = new Rect();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return r;
+        }
+        WindowInsets insets = parent.getRootWindowInsets();
+        DisplayCutout cutout = insets != null ? insets.getDisplayCutout() : null;
+        if (cutout == null) {
+            return r;
+        }
+        // The insets are relative to the window; the overlay may not start at its corner
+        int[] loc = new int[2];
+        parent.getLocationInWindow(loc);
+        View root = parent.getRootView();
+        int rootW = root != null ? root.getWidth() : 0, rootH = root != null ? root.getHeight() : 0;
+        r.left = Math.max(0, cutout.getSafeInsetLeft() - loc[0]);
+        r.top = Math.max(0, cutout.getSafeInsetTop() - loc[1]);
+        r.right = rootW > 0 ? Math.max(0, cutout.getSafeInsetRight() - (rootW - loc[0] - w)) : 0;
+        r.bottom = rootH > 0 ? Math.max(0, cutout.getSafeInsetBottom() - (rootH - loc[1] - h)) : 0;
+        // Never more than a quarter of a side (a bad report must not squeeze the keys away)
+        r.left = Math.min(r.left, w / 4);
+        r.right = Math.min(r.right, w / 4);
+        r.top = Math.min(r.top, h / 4);
+        r.bottom = Math.min(r.bottom, h / 4);
+        return r;
+    }
+
     // ------------------------------------------------------------------ persistence
+
+    /**
+     * Saved places made for an older default layout: the keys whose default moved (and the
+     * top line, which got the Client key) go back to the new defaults once. Others are kept.
+     */
+    private void migrateLayout() {
+        int version = prefs.getInt(PREF_LAYOUT_VERSION, 1);
+        if (version >= NineDKeyDefaults.LAYOUT_VERSION) {
+            return;
+        }
+        SharedPreferences.Editor editor = prefs.edit();
+        if (version < 2) {
+            for (int id : NineDKeyDefaults.RESET_IN_LAYOUT_2) {
+                editor.remove("k" + id);
+            }
+        }
+        editor.putInt(PREF_LAYOUT_VERSION, NineDKeyDefaults.LAYOUT_VERSION).apply();
+        LimeLog.info("9D keys: layout " + version + " -> " + NineDKeyDefaults.LAYOUT_VERSION);
+    }
 
     /** @return {x, y, size} fractions, or null if nothing valid is saved */
     private float[] loadPosition(int id) {
@@ -264,7 +386,8 @@ public class NineDKeyOverlay {
 
     /** "Default" button: forget the saved layout and rebuild from the defaults. */
     private void resetLayout() {
-        prefs.edit().clear().putBoolean(PREF_MENU_OPEN, menuOpen).apply();
+        prefs.edit().clear().putBoolean(PREF_MENU_OPEN, menuOpen)
+                .putInt(PREF_LAYOUT_VERSION, NineDKeyDefaults.LAYOUT_VERSION).apply();
         rebuild();
         Toast.makeText(context, R.string.toast_reset_9d_keys_success, Toast.LENGTH_SHORT).show();
     }
@@ -382,18 +505,192 @@ public class NineDKeyOverlay {
             parent.removeView(editBar);
             editBar = null;
         }
+        if (showKeysPill != null) {
+            parent.removeView(showKeysPill);
+            showKeysPill = null;
+        }
         editTarget = null;
     }
 
     private void applyVisibility() {
+        boolean chooser = chooserMode && !editing;
         for (NineDKeyView v : views) {
-            // Menu keys are forced visible while editing so they can be placed
-            boolean visible = shown && (v.spec.group == NineDKeySpec.GROUP_ALWAYS || menuOpen || editing);
+            boolean visible;
+            if (chooser) {
+                // PC switch screen open: taps must reach it, only the Client key stays
+                // (tapping it again closes that screen)
+                visible = shown && v.spec.kind == NineDKeySpec.Kind.CLIENT_SWITCH;
+            }
+            else {
+                // Menu keys are forced visible while editing so they can be placed
+                visible = shown && (v.spec.group == NineDKeySpec.GROUP_ALWAYS || menuOpen || editing);
+            }
             v.setVisibility(visible ? View.VISIBLE : View.GONE);
         }
         if (editBar != null) {
             editBar.setVisibility(shown && editing ? View.VISIBLE : View.GONE);
         }
+        if (showKeysPill != null) {
+            boolean pill = shown && chooser;
+            if (pill) {
+                placeShowKeysPill();
+            }
+            showKeysPill.setVisibility(pill ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    // ------------------------------------------------------------------ PC switch screen
+
+    private TextView createShowKeysPill() {
+        float dp = context.getResources().getDisplayMetrics().density;
+        TextView pill = new TextView(context);
+        pill.setText(R.string.nd_show_keys);
+        pill.setTextColor(context.getResources().getColor(R.color.nd_text));
+        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        pill.setTypeface(Typeface.DEFAULT_BOLD);
+        pill.setGravity(Gravity.CENTER);
+        pill.setSingleLine(true);
+        int ph = Math.round(14 * dp), pv = Math.round(6 * dp);
+        pill.setPadding(ph, pv, ph, pv);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(context.getResources().getColor(R.color.nd_red_dark));
+        bg.setCornerRadius(100 * dp);
+        bg.setStroke(Math.max(1, Math.round(dp)), context.getResources().getColor(R.color.nd_gold));
+        pill.setBackground(bg);
+        pill.setClickable(true);
+        pill.setFocusable(false);
+        pill.setSoundEffectsEnabled(false);
+        pill.setVisibility(View.GONE);
+        pill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitChooserMode();
+            }
+        });
+        return pill;
+    }
+
+    /** Next to the Client key (right of it, or left when there is no room), same middle line. */
+    private void placeShowKeysPill() {
+        NineDKeyView client = null;
+        for (NineDKeyView v : views) {
+            if (v.spec.kind == NineDKeySpec.Kind.CLIENT_SWITCH) {
+                client = v;
+            }
+        }
+        int w = builtW, h = builtH;
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        float dp = context.getResources().getDisplayMetrics().density;
+        int gap = Math.round(8 * dp);
+        showKeysPill.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST));
+        int pw = showKeysPill.getMeasuredWidth(), ph = showKeysPill.getMeasuredHeight();
+
+        int left, top;
+        if (client != null) {
+            FrameLayout.LayoutParams c = (FrameLayout.LayoutParams) client.getLayoutParams();
+            top = c.topMargin + (c.height - ph) / 2;
+            left = c.leftMargin + c.width + gap;
+            if (left + pw > w) {
+                left = c.leftMargin - gap - pw;
+            }
+        }
+        else {
+            left = builtSafe.left + gap;
+            top = builtSafe.top + gap;
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) showKeysPill.getLayoutParams();
+        int l = clamp(left, 0, w - pw), t = clamp(top, 0, h - ph);
+        if (lp.leftMargin != l || lp.topMargin != t || lp.gravity != (Gravity.TOP | Gravity.START)) {
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.leftMargin = l;
+            lp.topMargin = t;
+            showKeysPill.setLayoutParams(lp);
+        }
+    }
+
+    /**
+     * The PC's switch screen was just opened (F24 sent): every key goes away (all released,
+     * so taps on the stream are plain clicks on the switch screen) except Client and a
+     * "Hiện phím" pill. The keys come back after the next tap on the stream (the launcher
+     * closes its screen on a tap on a card or "Quay lại"), on Client again, on the pill, or
+     * after the launcher's own 60 s timeout.
+     */
+    public void enterChooserMode() {
+        if (destroyed) {
+            return;
+        }
+        if (editing) {
+            setEditing(false);
+        }
+        releaseAll();
+        chooserMode = true;
+        chooserTapCandidate = false;
+        handler.removeCallbacks(chooserExitRunnable);
+        handler.postDelayed(chooserExitRunnable, CHOOSER_TIMEOUT_MS);
+        applyVisibility();
+    }
+
+    /** Shows the keys again (switch screen closed, or the user asked for them). */
+    public void exitChooserMode() {
+        handler.removeCallbacks(chooserExitRunnable);
+        chooserTapCandidate = false;
+        if (!chooserMode) {
+            return;
+        }
+        chooserMode = false;
+        if (!destroyed) {
+            applyVisibility();
+        }
+    }
+
+    public boolean isChooserMode() {
+        return chooserMode;
+    }
+
+    /** Follows a stream gesture while the switch screen is open: a completed tap shows the keys. */
+    private void chooserStreamTouch(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                chooserTapCandidate = true;
+                chooserTapDownTime = event.getEventTime();
+                chooserTapX = event.getRawX();
+                chooserTapY = event.getRawY();
+                // The launcher counts its 60 s again from each tap
+                handler.removeCallbacks(chooserExitRunnable);
+                handler.postDelayed(chooserExitRunnable, CHOOSER_TIMEOUT_MS);
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_CANCEL:
+                chooserTapCandidate = false;
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = event.getRawX() - chooserTapX, dy = event.getRawY() - chooserTapY;
+                float max = touchSlop * 4f;
+                if (dx * dx + dy * dy > max * max) {
+                    chooserTapCandidate = false;
+                }
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+                if (chooserTapCandidate && event.getEventTime() - chooserTapDownTime <= CHOOSER_TAP_MAX_MS) {
+                    // The tap is a click on a card / "Quay lại": the screen closes on it
+                    handler.removeCallbacks(chooserExitRunnable);
+                    handler.postDelayed(chooserExitRunnable, CHOOSER_TAP_SHOW_DELAY_MS);
+                }
+                chooserTapCandidate = false;
+                break;
+            default:
+                break;
+        }
+    }
+
+    void requestClientSwitch() {
+        // Nothing may stay pressed on the PC while its switch screen is up
+        releaseAll();
+        sink.switchClient();
     }
 
     public void show() {
@@ -441,7 +738,11 @@ public class NineDKeyOverlay {
         // The stream is going away: no camera pad step or cursor return any more
         handler.removeCallbacks(camStepRunnable);
         handler.removeCallbacks(camRestoreRunnable);
+        stopCamFrames();
         camCursorParked = false;
+        handler.removeCallbacks(chooserExitRunnable);
+        handler.removeCallbacks(safeAreaCheckRunnable);
+        chooserMode = false;
     }
 
     // ------------------------------------------------------------------ menu / edit
@@ -483,6 +784,9 @@ public class NineDKeyOverlay {
             // Nothing may stay pressed on the PC while keys are being moved
             releaseAll();
             editing = true;
+            // (The switch screen mode hides ✎, so this only comes from the edit key)
+            chooserMode = false;
+            handler.removeCallbacks(chooserExitRunnable);
         }
         else {
             savePositions();
@@ -800,6 +1104,8 @@ public class NineDKeyOverlay {
     //    may have drifted too far, the button is released, the cursor is parked again and
     //    the button pressed again (on the other of two points, so Windows never sees a
     //    double click, which opens the party menu on a player);
+    //  - the movement is sent once per display frame, smoothed, and a re-park backlog is
+    //    caught up gradually (no jump after the button is pressed again);
     //  - on release the button goes up first, then the cursor goes back;
     //  - while a finger is on the stream (tap to walk / attack with the other hand) the
     //    stream input owns the cursor: the button goes up at once, nothing is pressed
@@ -833,10 +1139,28 @@ public class NineDKeyOverlay {
     /** Wait after releasing the button before the cursor moves (re-park or return), so
      *  the game handles the release where the button was held */
     private static final long CAM_RELEASE_DELAY_MS = 40;
-    /** Path length in counts (each count adds, whatever its direction) sent since the last
-     *  press before the cursor is re-parked; same values as iOS */
+    /** Counts sent in one direction (right, left, down or up, each counted on its own; motion
+     *  back gives no room back) since the last press before the cursor is re-parked; same
+     *  values as iOS. Windows pointer acceleration may move the cursor further than the
+     *  counts but never further than (gain x counts in that direction), so the worst case
+     *  drift is the same as with the old path length, with fewer re-parks on a wobbly drag. */
     private static final int CAM_DRIFT_X = 200;
     private static final int CAM_DRIFT_Y = 80;
+
+    // Smooth sending (1.2.1). The finger movement is collected as it comes and sent once per
+    // display frame (Choreographer), through a light low-pass, whole counts only with the
+    // fraction kept. A backlog (movement made while the button was up for a re-park) is sent
+    // at most CAM_CATCHUP times as fast as the finger moves, so it never comes as one jump.
+    /** Low-pass time constant of the sending (s): about one frame of added delay */
+    private static final float CAM_SMOOTH_TAU_S = 0.018f;
+    /** Time constant of the finger speed estimate (s) */
+    private static final float CAM_SPEED_TAU_S = 0.06f;
+    /** While catching up, at most this many times the finger speed */
+    private static final float CAM_CATCHUP = 2f;
+    /** A backlog with the finger still drains with this time constant at least (s) */
+    private static final float CAM_DRAIN_TAU_S = 0.08f;
+    /** Counts per frame that may always be sent (tiny movements are never held back) */
+    private static final float CAM_MIN_STEP = 1.5f;
     /** Two safe points (fractions of the video), used in turn; 1% apart (> 8 px). A little
      *  lower than a third: the target / zone windows are at the top */
     private static final float[] CAM_PARK_X = {0.50f, 0.51f};
@@ -850,10 +1174,20 @@ public class NineDKeyOverlay {
     private float camStartX, camStartY, camLastX, camLastY;
     /** Counts per pixel for this drag */
     private float camCountsPerPx;
-    /** Movement not sent yet, in counts (the fraction is kept for the next send) */
+    /** Finger movement not sent yet, in counts */
     private float camAccX, camAccY;
-    /** Path length of the counts sent since the right button was last pressed */
-    private int camDriftX, camDriftY;
+    /** Smoothed movement taken from camAcc but not sent yet (less than one count) */
+    private float camOutX, camOutY;
+    /** Finger movement since the last frame (for the speed estimate), in counts */
+    private float camInX, camInY;
+    /** Smoothed finger speed, counts per second */
+    private float camSpeed;
+    /** Time of the last frame the pad sent on (0 = first frame of a press) */
+    private long camLastFrameNanos;
+    private boolean camFrameScheduled;
+    private Choreographer choreographer;
+    /** Counts sent in each direction since the right button was last pressed */
+    private int camDriftPosX, camDriftNegX, camDriftPosY, camDriftNegY;
     private boolean camRmbDown;
     /** The cursor is on a park point and has not been put back yet */
     private boolean camCursorParked;
@@ -872,6 +1206,13 @@ public class NineDKeyOverlay {
         @Override
         public void run() {
             camStep();
+        }
+    };
+    private final Choreographer.FrameCallback camFrameCallback = new Choreographer.FrameCallback() {
+        @Override
+        public void doFrame(long frameTimeNanos) {
+            camFrameScheduled = false;
+            camFrame(frameTimeNanos);
         }
     };
     private final Runnable camRestoreRunnable = new Runnable() {
@@ -907,6 +1248,9 @@ public class NineDKeyOverlay {
         camStartX = camLastX = x;
         camStartY = camLastY = y;
         camAccX = camAccY = 0f;
+        camOutX = camOutY = 0f;
+        camInX = camInY = 0f;
+        camSpeed = 0f;
 
         // Read the setting at each drag (it is changed outside the stream)
         int speed = PreferenceConfiguration.readNineDCameraSpeed(
@@ -923,8 +1267,15 @@ public class NineDKeyOverlay {
             cameraEnd();
             return;
         }
-        camAccX += (x - camLastX) * camCountsPerPx;
-        camAccY += (y - camLastY) * camCountsPerPx;
+        // Only collected here; sent once per display frame (camFrame). A touch event may hold
+        // several samples (or come at the touch rate when the window has unbuffered input);
+        // the newest position covers them all.
+        float ddx = (x - camLastX) * camCountsPerPx;
+        float ddy = (y - camLastY) * camCountsPerPx;
+        camAccX += ddx;
+        camAccY += ddy;
+        camInX += ddx;
+        camInY += ddy;
         camLastX = x;
         camLastY = y;
 
@@ -935,7 +1286,7 @@ public class NineDKeyOverlay {
                 float startPx = CAM_START_DP * (density > 0 ? density : 1f);
                 if (dx * dx + dy * dy >= startPx * startPx) {
                     // Start: park the cursor, press the button a little later. The movement
-                    // so far stays in camAcc and is sent right after the press.
+                    // so far stays in camAcc and is sent (smoothly) from the press on.
                     handler.removeCallbacks(camRestoreRunnable);
                     parkCursor();
                     camPhase = CAM_ARMING;
@@ -944,12 +1295,13 @@ public class NineDKeyOverlay {
                 break;
             }
             case CAM_DRAGGING:
-                cameraFlush();
+                scheduleCamFrame();
                 break;
             case CAM_PAUSED:
                 // Nothing is sent for the movement while the stream had a finger; once it
                 // is free, start over as a new drag from here (small threshold again)
                 camAccX = camAccY = 0f;
+                camInX = camInY = 0f;
                 if (!streamBusy()) {
                     camPhase = CAM_TRACKING;
                     camStartX = x;
@@ -990,6 +1342,10 @@ public class NineDKeyOverlay {
      * @param source the view that got the event (each view has its own touch stream)
      */
     public void onStreamTouch(View source, MotionEvent event) {
+        if (chooserMode) {
+            chooserStreamTouch(event);
+        }
+
         int fingers;
         boolean newFinger = false;
         switch (event.getActionMasked()) {
@@ -1043,14 +1399,14 @@ public class NineDKeyOverlay {
             return;
         }
         handler.removeCallbacks(camStepRunnable);
+        stopCamFrames();
         if (camRmbDown) {
             // Queued before anything the stream sends for this finger
             camRmbDown = false;
             sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, false);
         }
         camPhase = CAM_PAUSED;
-        camAccX = camAccY = 0f;
-        camDriftX = camDriftY = 0;
+        clearCamMotion();
         if (camCursorParked && !destroyed) {
             // Back to where the stream input put it, after the release like cameraEnd();
             // the stream's own positions for this finger then win (the restore resends the
@@ -1077,9 +1433,13 @@ public class NineDKeyOverlay {
                 sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, true);
                 camRmbDown = true;
                 camLastPressIdx = camParkIdx;
-                camDriftX = camDriftY = 0;
+                camDriftPosX = camDriftNegX = camDriftPosY = camDriftNegY = 0;
                 camPhase = CAM_DRAGGING;
-                cameraFlush();
+                // The movement made while the button was up is sent smoothly from the next
+                // frame on (see camFrame); the speed estimate ignores that gap
+                camInX = camInY = 0f;
+                camLastFrameNanos = 0;
+                scheduleCamFrame();
                 break;
             case CAM_RECENTER_UP:
                 parkCursor();
@@ -1091,36 +1451,115 @@ public class NineDKeyOverlay {
         }
     }
 
+    private void scheduleCamFrame() {
+        if (camFrameScheduled || destroyed) {
+            return;
+        }
+        if (choreographer == null) {
+            // UI thread (has a looper): every overlay call runs there
+            choreographer = Choreographer.getInstance();
+        }
+        camFrameScheduled = true;
+        choreographer.postFrameCallback(camFrameCallback);
+    }
+
+    private void stopCamFrames() {
+        if (camFrameScheduled && choreographer != null) {
+            choreographer.removeFrameCallback(camFrameCallback);
+        }
+        camFrameScheduled = false;
+    }
+
+    private void clearCamMotion() {
+        camAccX = camAccY = 0f;
+        camOutX = camOutY = 0f;
+        camInX = camInY = 0f;
+        camSpeed = 0f;
+        camDriftPosX = camDriftNegX = camDriftPosY = camDriftNegY = 0;
+    }
+
     /**
-     * Sends the whole counts of the pending movement (right button is down), at most one
-     * packet per touch event, but never more than the cursor may drift; when that limit
-     * stops the movement the cursor is re-parked and the rest is sent after that.
+     * One display frame while the right button is down: sends a smoothed share of the
+     * pending finger movement. Runs every frame for as long as the drag lasts.
      */
-    private void cameraFlush() {
-        int wantX = Math.round(camAccX);
-        int wantY = Math.round(camAccY);
-        // Room left on each axis counts the path length (motion back gives no room back):
-        // Windows pointer acceleration moves the cursor further than the counts (same as iOS)
-        int roomX = Math.max(0, CAM_DRIFT_X - camDriftX);
-        int roomY = Math.max(0, CAM_DRIFT_Y - camDriftY);
-        int nx = clamp(wantX, -roomX, roomX);
-        int ny = clamp(wantY, -roomY, roomY);
+    private void camFrame(long frameTimeNanos) {
+        if (destroyed || camPhase != CAM_DRAGGING) {
+            return;
+        }
+        float dt = camLastFrameNanos == 0 ? 1f / 60f : (frameTimeNanos - camLastFrameNanos) / 1e9f;
+        camLastFrameNanos = frameTimeNanos;
+        // A late frame (or a refresh rate change) must not turn into one big step
+        dt = Math.max(0.004f, Math.min(0.05f, dt));
+
+        float inSpeed = (float) Math.hypot(camInX, camInY) / dt;
+        camInX = camInY = 0f;
+        camSpeed += (inSpeed - camSpeed) * (1f - (float) Math.exp(-dt / CAM_SPEED_TAU_S));
+
+        float k = 1f - (float) Math.exp(-dt / CAM_SMOOTH_TAU_S);
+        float sx = camAccX * k, sy = camAccY * k;
+        float pending = (float) Math.hypot(camAccX, camAccY);
+        float limit = Math.max(CAM_MIN_STEP, Math.max(CAM_CATCHUP * camSpeed * dt,
+                pending * (1f - (float) Math.exp(-dt / CAM_DRAIN_TAU_S))));
+        float step = (float) Math.hypot(sx, sy);
+        if (step > limit) {
+            sx *= limit / step;
+            sy *= limit / step;
+        }
+        camAccX -= sx;
+        camAccY -= sy;
+        camOutX += sx;
+        camOutY += sy;
+        sendCamCounts(true);
+
+        if (camPhase == CAM_DRAGGING) {
+            scheduleCamFrame();
+        }
+    }
+
+    /**
+     * Sends the whole counts of camOut (the fraction stays for the next frame), but never more
+     * than the cursor may drift in each direction. When that limit stops the movement, what
+     * could not be sent goes back to the pending movement and, if asked, the cursor is
+     * re-parked (button up here, park, button down again; the rest is sent after that).
+     */
+    private void sendCamCounts(boolean reparkWhenBlocked) {
+        int wantX = (int) camOutX; // toward zero
+        int wantY = (int) camOutY;
+        int nx = wantX > 0 ? Math.min(wantX, Math.max(0, CAM_DRIFT_X - camDriftPosX))
+                : Math.max(wantX, -Math.max(0, CAM_DRIFT_X - camDriftNegX));
+        int ny = wantY > 0 ? Math.min(wantY, Math.max(0, CAM_DRIFT_Y - camDriftPosY))
+                : Math.max(wantY, -Math.max(0, CAM_DRIFT_Y - camDriftNegY));
         if (nx != 0 || ny != 0) {
-            // The fraction (and anything over the drift limit) stays for the next send
-            camAccX -= nx;
-            camAccY -= ny;
-            camDriftX += Math.abs(nx);
-            camDriftY += Math.abs(ny);
+            camOutX -= nx;
+            camOutY -= ny;
+            if (nx > 0) {
+                camDriftPosX += nx;
+            }
+            else {
+                camDriftNegX -= nx;
+            }
+            if (ny > 0) {
+                camDriftPosY += ny;
+            }
+            else {
+                camDriftNegY -= ny;
+            }
             sink.mouseMove((short) nx, (short) ny);
         }
 
         if (nx != wantX || ny != wantY) {
-            // The cursor went as far as allowed and may be near a window: release the
-            // button here, then re-park the cursor and press again
-            sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, false);
-            camRmbDown = false;
-            camPhase = CAM_RECENTER_UP;
-            handler.postDelayed(camStepRunnable, CAM_RELEASE_DELAY_MS);
+            camAccX += camOutX;
+            camAccY += camOutY;
+            camOutX = camOutY = 0f;
+            if (reparkWhenBlocked) {
+                // The cursor went as far as allowed and may be near a window: release the
+                // button here, then re-park the cursor and press again
+                stopCamFrames();
+                sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, false);
+                camRmbDown = false;
+                camPhase = CAM_RECENTER_UP;
+                handler.postDelayed(camStepRunnable, CAM_RELEASE_DELAY_MS);
+            }
         }
     }
 
@@ -1130,14 +1569,29 @@ public class NineDKeyOverlay {
      */
     private void cameraEnd() {
         handler.removeCallbacks(camStepRunnable);
+        stopCamFrames();
+        if (camRmbDown && camPhase == CAM_DRAGGING && cameraInputAllowed()) {
+            // Finger up: the little the smoothing still holds (about a frame) goes out before
+            // the release, at most one catch-up step; a bigger backlog is dropped, no jump
+            float limit = Math.max(CAM_MIN_STEP, CAM_CATCHUP * camSpeed / 60f);
+            float sx = camAccX, sy = camAccY;
+            float step = (float) Math.hypot(sx, sy);
+            if (step > limit) {
+                sx *= limit / step;
+                sy *= limit / step;
+            }
+            camOutX += sx;
+            camOutY += sy;
+            camAccX = camAccY = 0f;
+            sendCamCounts(false);
+        }
         if (camRmbDown) {
             camRmbDown = false;
             sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, false);
         }
         camView = null;
         camPhase = CAM_IDLE;
-        camAccX = camAccY = 0f;
-        camDriftX = camDriftY = 0;
+        clearCamMotion();
         if (camCursorParked && !destroyed) {
             // After the release, so the game handles the release on the park point
             handler.removeCallbacks(camRestoreRunnable);

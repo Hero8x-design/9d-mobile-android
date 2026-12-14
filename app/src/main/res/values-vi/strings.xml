@@ -295,6 +295,11 @@
     <string name="nd_key_keyboard">Phím</string>
     <string name="nd_key_fill">Đầy màn</string>
     <string name="nd_key_exit">Kết thúc</string>
+    <!-- 9D Remote 1.2.1: nút đổi / mở thêm client ngoài màn chơi (gửi F24 cho launcher) -->
+    <string name="nd_key_client">Client</string>
+    <!-- Lúc màn "Đổi client" của PC đang mở thì các nút 9D ẩn; nút này hiện lại -->
+    <string name="nd_show_keys">Hiện phím</string>
+    <string name="nd_typed_close">Đóng</string>
 
     <!-- 9D Mobile: ghép bằng mã QR -->
     <string name="qr_scan_button">Quét mã QR</string>

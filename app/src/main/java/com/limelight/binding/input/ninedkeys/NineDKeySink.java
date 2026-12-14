@@ -40,4 +40,10 @@ public interface NineDKeySink {
 
     /** Opens the quit / leave dialog */
     void requestQuit();
+
+    /**
+     * Opens (or, while it is open, closes) the launcher's "Switch / open another client"
+     * screen on the PC. The sink tells the overlay to hide / show the keys.
+     */
+    void switchClient();
 }

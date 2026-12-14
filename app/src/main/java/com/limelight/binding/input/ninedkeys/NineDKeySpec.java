@@ -25,7 +25,9 @@ public final class NineDKeySpec {
         /** Switches the video between crop-to-fill and letterbox */
         FILL_TOGGLE,
         /** Opens the quit / leave dialog */
-        QUIT
+        QUIT,
+        /** Opens / closes the launcher's "Switch client" screen on the PC (sends VK_F24) */
+        CLIENT_SWITCH
     }
 
     /** Keys of this group are always shown */

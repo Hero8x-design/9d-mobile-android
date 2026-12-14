@@ -59,6 +59,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.hardware.input.InputManager;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
@@ -67,6 +68,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.IBinder;
 import android.preference.PreferenceManager;
 import android.util.DisplayMetrics;
@@ -88,9 +90,11 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -148,7 +152,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private int nineDFrameMode = NINE_D_FRAME_UNKNOWN;
     private int nineDFrameWidth, nineDFrameHeight;
     // 9D Remote: typed-text bar docked above the on-screen keyboard
-    private HorizontalScrollView nineDTypedBar;
+    private LinearLayout nineDTypedBar;
+    private HorizontalScrollView nineDTypedScroll;
     private TextView nineDTypedText;
     private final StringBuilder nineDTyped = new StringBuilder();
     private boolean nineDImeOpen;
@@ -1639,26 +1644,75 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void toggleKeyboard() {
         LimeLog.info("Toggling keyboard overlay");
+        // 9D Remote 1.2.1: show or hide from what is really on screen. toggleSoftInput()
+        // (deprecated since API 31) decides from the IME's own idea of its state, which can be
+        // stale after the system closed the keyboard: the tap then "hides" an already hidden
+        // keyboard and nothing shows. Android 11+ reports the real state (insets); older ones
+        // only through the visible frame (nineDImeOpen).
+        boolean open = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? isImeVisible() : nineDImeOpen;
+        if (open) {
+            hideNineDKeyboard();
+        }
+        else {
+            showNineDKeyboard();
+        }
+    }
+
+    private void showNineDKeyboard() {
         final InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
 
-        // 9D Mobile: toggleSoftInput() is deprecated since API 31 and may do nothing there.
-        // If the keyboard was hidden and is still hidden a moment later, show it directly.
-        final boolean wasVisible = isImeVisible();
-        inputManager.toggleSoftInput(0, 0);
-        // 9D Remote: in case no layout pass reports the keyboard change, look again shortly
+        // The keyboard types into the window's focused view, which must be the stream view
+        // (its key listener sends the keys); a dialog or PiP may have moved the focus
+        if (!streamView.hasFocus()) {
+            streamView.requestFocus();
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            inputManager.showSoftInput(streamView, 0);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.show(WindowInsets.Type.ime());
+            }
+        }
+        else {
+            // Old Android: the call Moonlight always used (works without a text field there)
+            inputManager.toggleSoftInput(0, 0);
+        }
+        // In case no layout pass reports the keyboard change, look again shortly
         scheduleNineDImeCheck();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !wasVisible) {
-            streamView.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    if (!isFinishing() && !isImeVisible()) {
-                        LimeLog.info("toggleSoftInput() did not show the keyboard, using showSoftInput()");
-                        streamView.requestFocus();
-                        inputManager.showSoftInput(streamView, 0);
+
+        // Still not up a moment later (focus came back late, slow IME): ask once more. Only
+        // "show" calls here, so a keyboard that did come up is never closed again.
+        streamView.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                boolean up = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? isImeVisible() : nineDImeOpen;
+                if (isFinishing() || up) {
+                    return;
+                }
+                LimeLog.info("9D keyboard not up yet, asking again");
+                streamView.requestFocus();
+                inputManager.showSoftInput(streamView, 0);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowInsetsController controller = getWindow().getInsetsController();
+                    if (controller != null) {
+                        controller.show(WindowInsets.Type.ime());
                     }
                 }
-            }, 300);
+                scheduleNineDImeCheck();
+            }
+        }, 350);
+    }
+
+    private void hideNineDKeyboard() {
+        InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        inputManager.hideSoftInputFromWindow(streamView.getWindowToken(), 0);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.ime());
+            }
         }
+        scheduleNineDImeCheck();
     }
 
     private boolean isImeVisible() {
@@ -2498,6 +2552,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 if (nineDOverlay != null) {
                     nineDOverlay.releaseAll();
+                    // The PC's switch screen went with the stream: keys back
+                    nineDOverlay.exitChooserMode();
                 }
 
                 // Ungrab input
@@ -2611,6 +2667,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 connected = true;
                 connecting = false;
                 updatePipAutoEnter();
+
+                if (nineDOverlay != null) {
+                    // A (re)started stream never begins with the keys hidden for the
+                    // PC's switch screen
+                    nineDOverlay.exitChooserMode();
+                }
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone
@@ -2975,6 +3037,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         showQuitDialog();
     }
 
+    @Override
+    public void switchClient() {
+        sendClientSwitchKey();
+    }
+
     // 9D Mobile: crop-to-fill, quit dialog
 
     private boolean isNineDFillActive() {
@@ -3047,15 +3114,46 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         });
 
-        nineDTypedBar = new HorizontalScrollView(this);
-        nineDTypedBar.setHorizontalScrollBarEnabled(false);
-        nineDTypedBar.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        nineDTypedBar.setBackgroundColor(0xCC000000);
+        nineDTypedScroll = new HorizontalScrollView(this);
+        nineDTypedScroll.setHorizontalScrollBarEnabled(false);
+        nineDTypedScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         // Never take the focus: the keyboard must keep typing into the stream view
+        nineDTypedScroll.setFocusable(false);
+        nineDTypedScroll.setFocusableInTouchMode(false);
+        nineDTypedScroll.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        nineDTypedScroll.addView(nineDTypedText, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // 1.2.1: "Đóng" closes the keyboard (the ⌨ key is hidden while it is up); the keys
+        // come back when the keyboard is down (onNineDImeChanged)
+        TextView close = new TextView(this);
+        close.setText(R.string.nd_typed_close);
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        close.setTypeface(Typeface.DEFAULT_BOLD);
+        close.setTextColor(getResources().getColor(R.color.nd_gold));
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(Math.round(16 * dp), Math.round(8 * dp), Math.round(16 * dp), Math.round(8 * dp));
+        close.setFocusable(false);
+        close.setFocusableInTouchMode(false);
+        close.setClickable(true);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideNineDKeyboard();
+            }
+        });
+
+        nineDTypedBar = new LinearLayout(this);
+        nineDTypedBar.setOrientation(LinearLayout.HORIZONTAL);
+        nineDTypedBar.setGravity(Gravity.CENTER_VERTICAL);
+        nineDTypedBar.setBackgroundColor(0xCC000000);
         nineDTypedBar.setFocusable(false);
-        nineDTypedBar.setFocusableInTouchMode(false);
         nineDTypedBar.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        nineDTypedBar.addView(nineDTypedText, new FrameLayout.LayoutParams(
+        // Taps on the bar never reach the stream behind it
+        nineDTypedBar.setClickable(true);
+        nineDTypedBar.addView(nineDTypedScroll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        nineDTypedBar.addView(close, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         nineDTypedBar.setVisibility(View.GONE);
         parent.addView(nineDTypedBar, new FrameLayout.LayoutParams(
@@ -3272,14 +3370,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void scrollNineDTypedToEnd() {
-        if (nineDTypedBar == null) {
+        if (nineDTypedScroll == null) {
             return;
         }
-        nineDTypedBar.post(new Runnable() {
+        nineDTypedScroll.post(new Runnable() {
             @Override
             public void run() {
-                if (nineDTypedBar != null && nineDTypedText != null) {
-                    nineDTypedBar.scrollTo(Math.max(0, nineDTypedText.getWidth() - nineDTypedBar.getWidth()), 0);
+                if (nineDTypedScroll != null && nineDTypedText != null) {
+                    nineDTypedScroll.scrollTo(Math.max(0, nineDTypedText.getWidth() - nineDTypedScroll.getWidth()), 0);
                 }
             }
         });
@@ -3358,8 +3456,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // one press = key down then key up. The launcher opens/closes its "Switch client" screen.
     private static final int NINE_D_CLIENT_SWITCH_VK = 0x87;
     private static final long NINE_D_CLIENT_SWITCH_UP_DELAY_MS = 50;
+    /** The launcher takes presses less than 400 ms apart as one: so does the app (+ margin),
+     *  so its idea of "switch screen open" never goes out of step with the PC's */
+    private static final long NINE_D_CLIENT_SWITCH_MIN_GAP_MS = 450;
+    private long nineDLastClientSwitchAt;
 
-    /** Opens (or closes) the launcher's "switch / open another client" screen on the PC. */
+    /**
+     * Opens (or closes) the launcher's "switch / open another client" screen on the PC.
+     * 1.2.1: the 9D keys are hidden while that screen is open (taps go to it as clicks) and
+     * come back when it is closed again (see NineDKeyOverlay.enterChooserMode).
+     */
     private void sendClientSwitchKey() {
         if (quittingOnPc || isFinishing()) {
             return;
@@ -3368,6 +3474,21 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (!connected) {
             Toast.makeText(this, R.string.nd_switch_not_connected, Toast.LENGTH_SHORT).show();
             return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - nineDLastClientSwitchAt < NINE_D_CLIENT_SWITCH_MIN_GAP_MS) {
+            return;
+        }
+        nineDLastClientSwitchAt = now;
+        if (nineDOverlay != null) {
+            if (nineDOverlay.isChooserMode()) {
+                // This press closes the PC's switch screen
+                nineDOverlay.exitChooserMode();
+            }
+            else {
+                // Keys away (all released) before the PC shows its switch screen
+                nineDOverlay.enterChooserMode();
+            }
         }
         key(NINE_D_CLIENT_SWITCH_VK, true, (byte) 0);
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {

@@ -294,6 +294,7 @@
     <string name="nd_auto_start_not_found">Cửu Long Tranh Bá was not found on the PC. Press \"Play on phone\" in the 9D launcher on the PC</string>
     <string name="nd_auto_start_other_running">Another app is running on the PC. Tap Cửu Long Tranh Bá to close it and start the game</string>
     <string name="nd_quit_title">Leave the game?</string>
+    <string name="nd_switch_client">Switch / open client</string>
     <string name="nd_quit_game">Quit game (close it on the PC)</string>
     <string name="nd_quit_leave">Leave for now (keep it running)</string>
     <string name="nd_quit_cancel">Cancel</string>

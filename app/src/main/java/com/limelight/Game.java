@@ -2954,6 +2954,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         String[] choices = {
+                getString(R.string.nd_switch_client),
                 getString(R.string.nd_quit_game),
                 getString(R.string.nd_quit_leave),
         };
@@ -2963,6 +2964,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         if (which == 0) {
+                            // The list dialog closes itself on tap
+                            sendClientSwitchKey();
+                        }
+                        else if (which == 1) {
                             quitGameOnPc();
                         }
                         else {
@@ -2974,6 +2979,26 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setNegativeButton(R.string.nd_quit_cancel, null)
                 .create();
         quitDialog.show();
+    }
+
+    // Launcher contract (9D-build\tools\launcher\MOBILE-CLIENT-SWITCH.md): VK_F24, no modifiers,
+    // one press = key down then key up. The launcher opens/closes its "Switch client" screen.
+    private static final int NINE_D_CLIENT_SWITCH_VK = 0x87;
+    private static final long NINE_D_CLIENT_SWITCH_UP_DELAY_MS = 50;
+
+    /** Opens (or closes) the launcher's "switch / open another client" screen on the PC. */
+    private void sendClientSwitchKey() {
+        if (conn == null || quittingOnPc || isFinishing()) {
+            return;
+        }
+        key(NINE_D_CLIENT_SWITCH_VK, true, (byte) 0);
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                // key() skips it if the stream is already gone
+                key(NINE_D_CLIENT_SWITCH_VK, false, (byte) 0);
+            }
+        }, NINE_D_CLIENT_SWITCH_UP_DELAY_MS);
     }
 
     /** Stops the stream, then asks the host to close the app (like "Quit" in the app list). */

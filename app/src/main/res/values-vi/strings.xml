@@ -279,6 +279,7 @@
     <string name="nd_auto_start_not_found">Không thấy Cửu Long Tranh Bá trên PC, hãy bấm \"Chơi trên điện thoại\" trên launcher 9D ở PC</string>
     <string name="nd_auto_start_other_running">PC đang chạy ứng dụng khác, chạm vào Cửu Long Tranh Bá để đóng nó và vào game</string>
     <string name="nd_quit_title">Rời game?</string>
+    <string name="nd_switch_client">Đổi / mở thêm client</string>
     <string name="nd_quit_game">Thoát game (đóng trên PC)</string>
     <string name="nd_quit_leave">Tạm rời (giữ game chạy)</string>
     <string name="nd_quit_cancel">Huỷ</string>

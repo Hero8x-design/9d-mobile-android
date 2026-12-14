@@ -314,6 +314,8 @@
     <string name="nd_key_client">Client</string>
     <!-- While the PC's "Switch client" screen is open the 9D keys are hidden; this shows them -->
     <string name="nd_show_keys">Show keys</string>
+    <!-- Not sure whether the PC's "Switch client" screen is still open: keys stay, this hides them -->
+    <string name="nd_hide_keys">Hide keys</string>
     <string name="nd_typed_close">Close</string>
 
     <!-- 9D Mobile: QR pairing -->

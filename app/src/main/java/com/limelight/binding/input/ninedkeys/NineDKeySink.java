@@ -46,4 +46,13 @@ public interface NineDKeySink {
      * screen on the PC. The sink tells the overlay to hide / show the keys.
      */
     void switchClient();
+
+    /**
+     * Maps a point on the screen (MotionEvent raw coordinates) to the video, as fractions
+     * (0..1, may be outside when the point is on the black bars) of its width and height.
+     *
+     * @param out receives {fx, fy}
+     * @return false when the video size is not known yet
+     */
+    boolean videoFraction(float rawX, float rawY, float[] out);
 }

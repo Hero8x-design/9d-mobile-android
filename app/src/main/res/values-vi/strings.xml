@@ -299,6 +299,8 @@
     <string name="nd_key_client">Client</string>
     <!-- Lúc màn "Đổi client" của PC đang mở thì các nút 9D ẩn; nút này hiện lại -->
     <string name="nd_show_keys">Hiện phím</string>
+    <!-- App không chắc màn "Đổi client" còn mở hay không: phím vẫn hiện, nút này ẩn phím đi -->
+    <string name="nd_hide_keys">Ẩn phím</string>
     <string name="nd_typed_close">Đóng</string>
 
     <!-- 9D Mobile: ghép bằng mã QR -->

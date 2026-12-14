@@ -28,8 +28,14 @@ Android: PC chạy game và Sunshine, điện thoại nhận hình và gửi tha
 - 1.2.1: cột trái từ trên xuống Gần, Xa, Thoát, Chat, Camera (bố cục cũ đã lưu của các nút này và hàng trên cùng
   được đưa về mặc định 1 lần); vị trí mặc định tránh tai thỏ/lỗ camera. Nút **Client** (hàng trên cùng, trái nút
   Kết thúc) gửi F24 = mở màn "Đổi client" của launcher; lúc đó các nút 9D ẩn, chỉ còn Client và nút **Hiện phím**;
-  nút về sau lần chạm kế tiếp lên luồng hình, khi bấm Client lần nữa, bấm Hiện phím, sau 60 giây, hoặc khi luồng
-  bắt đầu/kết thúc. Camera: gửi mỗi khung hình (Choreographer), làm mượt nhẹ, bù dần phần bị dồn khi đặt lại con trỏ.
+  nút về sau lần chạm lên một thẻ client hoặc nút "Quay lại" của màn đó (chạm chỗ trống thì không), khi bấm Client
+  lần nữa, bấm Hiện phím, sau 60 giây không chạm, hoặc khi luồng bắt đầu/kết thúc. Sau khi chạm thẻ bên phải (có thể
+  là "Mở thêm client", màn PC có khi còn mở) hoặc bấm Hiện phím, app không chắc màn PC đã đóng: lần bấm Client kế
+  tiếp (trong 60 giây) giữ nguyên các nút và hiện viên **Ẩn phím** để tự ẩn nếu màn chọn client hiện ra.
+  Camera: gửi mỗi khung hình (Choreographer), làm mượt nhẹ. Khi con trỏ trôi tới giới hạn thì nhả chuột phải ~70 ms
+  để đặt lại (trước ~90 ms), phần chuyển động trong lúc đó chỉ giữ ~35 ms rồi bù chậm (1,5 lần tốc độ ngón tay, trước
+  là 2 lần); lúc ngón tay dừng mà con trỏ đã trôi ≥35% giới hạn thì đặt lại luôn (không thấy khựng), nhấn lại ngay
+  khi ngón tay đi tiếp. Bàn phím Android 11+: nếu sau ~750 ms vẫn chưa lên thì gọi toggleSoftInput 1 lần.
 
 ## Tự build
 
@@ -89,8 +95,14 @@ tablets: the PC runs the game and Sunshine, the device shows the video and sends
 - 1.2.1: left column top to bottom Near, Far, Close, Chat, Camera (saved places of these keys and of the top line are
   reset once); default places avoid the notch / camera hole. A **Client** key (top line, left of Exit) sends F24 = the
   launcher's "Switch client" screen; meanwhile the 9D keys are hidden except Client and a **Show keys** pill; they come
-  back after the next tap on the stream, Client again, Show keys, 60 s, or when the stream starts/ends. Camera pad: sent
-  once per display frame (Choreographer), lightly smoothed, a re-park backlog is caught up gradually.
+  back after a tap on a client card or "Quay lại" of that screen (not on empty space), Client again, Show keys, 60 s
+  without a tap, or when the stream starts/ends. After a tap on the right card (may be "Mở thêm client", the PC screen
+  may stay open) or Show keys, the app is not sure the PC screen is closed: the next Client press (within 60 s) keeps
+  the keys and offers a **Hide keys** pill instead. Camera pad: sent once per display frame (Choreographer), lightly
+  smoothed; a re-park at the drift limit keeps the right button up ~70 ms (was ~90), only ~35 ms of the movement made
+  meanwhile is kept and caught up at 1.5x the finger speed (was 2x); when the finger rests after using >= 35% of the
+  limit the cursor is re-parked right away (no visible stop) and the button pressed again as the finger moves on.
+  Keyboard on Android 11+: still not up after ~750 ms -> one toggleSoftInput fallback.
 
 ## Building
 

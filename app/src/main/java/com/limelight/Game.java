@@ -1697,6 +1697,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     if (controller != null) {
                         controller.show(WindowInsets.Type.ime());
                     }
+                    // Last resort: some IMEs ignore an explicit show for a view that is not a
+                    // text field (the StreamView), while Moonlight's toggleSoftInput() worked
+                    // there. Only when the keyboard is known to be down, so this toggle can
+                    // only open it.
+                    streamView.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing() || isImeVisible()) {
+                                return;
+                            }
+                            LimeLog.warning("9D keyboard still not up after show(): toggleSoftInput fallback ("
+                                    + Build.MANUFACTURER + " " + Build.MODEL + ", API " + Build.VERSION.SDK_INT + ")");
+                            streamView.requestFocus();
+                            inputManager.toggleSoftInput(0, 0);
+                            scheduleNineDImeCheck();
+                        }
+                    }, 400);
                 }
                 scheduleNineDImeCheck();
             }
@@ -2553,7 +2570,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (nineDOverlay != null) {
                     nineDOverlay.releaseAll();
                     // The PC's switch screen went with the stream: keys back
-                    nineDOverlay.exitChooserMode();
+                    nineDOverlay.resetChooserState();
                 }
 
                 // Ungrab input
@@ -2671,7 +2688,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (nineDOverlay != null) {
                     // A (re)started stream never begins with the keys hidden for the
                     // PC's switch screen
-                    nineDOverlay.exitChooserMode();
+                    nineDOverlay.resetChooserState();
                 }
 
                 // Hide the mouse cursor now after a short delay.
@@ -3040,6 +3057,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void switchClient() {
         sendClientSwitchKey();
+    }
+
+    @Override
+    public boolean videoFraction(float rawX, float rawY, float[] out) {
+        // The StreamView is the video (letterboxed inside its parent, or larger than it in
+        // fill mode), so its place on screen maps the point like the touch input does
+        if (streamView == null || streamView.getWidth() <= 0 || streamView.getHeight() <= 0) {
+            return false;
+        }
+        int[] loc = new int[2];
+        streamView.getLocationOnScreen(loc);
+        out[0] = (rawX - loc[0]) / streamView.getWidth();
+        out[1] = (rawY - loc[1]) / streamView.getHeight();
+        return true;
     }
 
     // 9D Mobile: crop-to-fill, quit dialog
@@ -3456,9 +3487,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // one press = key down then key up. The launcher opens/closes its "Switch client" screen.
     private static final int NINE_D_CLIENT_SWITCH_VK = 0x87;
     private static final long NINE_D_CLIENT_SWITCH_UP_DELAY_MS = 50;
-    /** The launcher takes presses less than 400 ms apart as one: so does the app (+ margin),
-     *  so its idea of "switch screen open" never goes out of step with the PC's */
-    private static final long NINE_D_CLIENT_SWITCH_MIN_GAP_MS = 450;
+    /** The launcher takes presses less than 400 ms apart (as they reach the PC) as one: the
+     *  app too, with room for network jitter, so its idea of "switch screen open" never goes
+     *  out of step with the PC's */
+    private static final long NINE_D_CLIENT_SWITCH_MIN_GAP_MS = 600;
     private long nineDLastClientSwitchAt;
 
     /**
@@ -3481,14 +3513,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         nineDLastClientSwitchAt = now;
         if (nineDOverlay != null) {
-            if (nineDOverlay.isChooserMode()) {
-                // This press closes the PC's switch screen
-                nineDOverlay.exitChooserMode();
-            }
-            else {
-                // Keys away (all released) before the PC shows its switch screen
-                nineDOverlay.enterChooserMode();
-            }
+            // Keys away (all released) before the PC shows its switch screen, back when this
+            // press closes it; when the app is not sure the screen is closed, the keys stay
+            // and a "Hide keys" pill is offered (NineDKeyOverlay.clientSwitchPressed)
+            nineDOverlay.clientSwitchPressed();
         }
         key(NINE_D_CLIENT_SWITCH_VK, true, (byte) 0);
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {

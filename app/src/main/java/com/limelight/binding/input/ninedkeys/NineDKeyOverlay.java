@@ -833,12 +833,14 @@ public class NineDKeyOverlay {
     /** Wait after releasing the button before the cursor moves (re-park or return), so
      *  the game handles the release where the button was held */
     private static final long CAM_RELEASE_DELAY_MS = 40;
-    /** Counts the cursor may drift (sent since the last press) before it is re-parked */
+    /** Path length in counts (each count adds, whatever its direction) sent since the last
+     *  press before the cursor is re-parked; same values as iOS */
     private static final int CAM_DRIFT_X = 200;
-    private static final int CAM_DRIFT_Y = 120;
-    /** Two safe points (fractions of the video), used in turn; 1% apart (> 8 px) */
+    private static final int CAM_DRIFT_Y = 80;
+    /** Two safe points (fractions of the video), used in turn; 1% apart (> 8 px). A little
+     *  lower than a third: the target / zone windows are at the top */
     private static final float[] CAM_PARK_X = {0.50f, 0.51f};
-    private static final float CAM_PARK_Y = 0.33f;
+    private static final float CAM_PARK_Y = 0.36f;
     /** Wait after the last stream finger is up before the pad may press again: longer than
      *  the stream's delayed left button up (100 ms, AbsoluteTouchContext) */
     private static final long CAM_STREAM_FREE_DELAY_MS = 150;
@@ -850,7 +852,7 @@ public class NineDKeyOverlay {
     private float camCountsPerPx;
     /** Movement not sent yet, in counts (the fraction is kept for the next send) */
     private float camAccX, camAccY;
-    /** Counts sent since the right button was last pressed */
+    /** Path length of the counts sent since the right button was last pressed */
     private int camDriftX, camDriftY;
     private boolean camRmbDown;
     /** The cursor is on a park point and has not been put back yet */
@@ -1097,14 +1099,18 @@ public class NineDKeyOverlay {
     private void cameraFlush() {
         int wantX = Math.round(camAccX);
         int wantY = Math.round(camAccY);
-        int nx = clamp(wantX, -CAM_DRIFT_X - camDriftX, CAM_DRIFT_X - camDriftX);
-        int ny = clamp(wantY, -CAM_DRIFT_Y - camDriftY, CAM_DRIFT_Y - camDriftY);
+        // Room left on each axis counts the path length (motion back gives no room back):
+        // Windows pointer acceleration moves the cursor further than the counts (same as iOS)
+        int roomX = Math.max(0, CAM_DRIFT_X - camDriftX);
+        int roomY = Math.max(0, CAM_DRIFT_Y - camDriftY);
+        int nx = clamp(wantX, -roomX, roomX);
+        int ny = clamp(wantY, -roomY, roomY);
         if (nx != 0 || ny != 0) {
             // The fraction (and anything over the drift limit) stays for the next send
             camAccX -= nx;
             camAccY -= ny;
-            camDriftX += nx;
-            camDriftY += ny;
+            camDriftX += Math.abs(nx);
+            camDriftY += Math.abs(ny);
             sink.mouseMove((short) nx, (short) ny);
         }
 

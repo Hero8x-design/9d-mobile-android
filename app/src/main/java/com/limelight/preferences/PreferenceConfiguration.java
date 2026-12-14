@@ -73,6 +73,8 @@ public class PreferenceConfiguration {
     // 9D Mobile: on-screen 9D key overlay
     public static final String NINE_D_KEYS_PREF_STRING = "checkbox_show_9d_keys";
     public static final String NINE_D_KEYS_OPACITY_PREF_STRING = "seekbar_9d_keys_opacity";
+    // 9D Mobile: drag speed of the Camera pad, "0" slow / "1" normal / "2" fast (same as iOS)
+    public static final String NINE_D_CAMERA_SPEED_PREF_STRING = "list_9d_camera_speed";
     // 9D Mobile: play straight into Cuu Long Tranh Ba
     public static final String NINE_D_AUTO_START_PREF_STRING = "checkbox_9d_auto_start";
     public static final String NINE_D_FILL_PREF_STRING = "checkbox_9d_fill_screen";
@@ -126,6 +128,9 @@ public class PreferenceConfiguration {
     public static final boolean DEFAULT_NINE_D_AUTO_START = true;
     public static final boolean DEFAULT_NINE_D_FILL = true;
     public static final boolean DEFAULT_NINE_D_AUTO_RES = true;
+    public static final int NINE_D_CAMERA_SPEED_SLOW = 0;
+    public static final int NINE_D_CAMERA_SPEED_NORMAL = 1;
+    public static final int NINE_D_CAMERA_SPEED_FAST = 2;
 
     public static final int FRAME_PACING_MIN_LATENCY = 0;
     public static final int FRAME_PACING_BALANCED = 1;
@@ -176,6 +181,29 @@ public class PreferenceConfiguration {
     public boolean show9dKeys;
     public int nineDKeysOpacity;
     public boolean nineDAutoStart, nineDFill, nineDAutoResolution;
+    /** NINE_D_CAMERA_SPEED_* (drag speed of the Camera pad) */
+    public int nineDCameraSpeed;
+
+    /** 9D Mobile: "Camera speed" list value; Normal when missing or broken. */
+    public static int readNineDCameraSpeed(SharedPreferences prefs) {
+        String value;
+        try {
+            value = prefs.getString(NINE_D_CAMERA_SPEED_PREF_STRING, null);
+        } catch (ClassCastException e) {
+            return NINE_D_CAMERA_SPEED_NORMAL;
+        }
+        if (value != null) {
+            switch (value) {
+                case "0":
+                    return NINE_D_CAMERA_SPEED_SLOW;
+                case "2":
+                    return NINE_D_CAMERA_SPEED_FAST;
+                default:
+                    break;
+            }
+        }
+        return NINE_D_CAMERA_SPEED_NORMAL;
+    }
 
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
@@ -647,6 +675,7 @@ public class PreferenceConfiguration {
         config.nineDAutoStart = prefs.getBoolean(NINE_D_AUTO_START_PREF_STRING, DEFAULT_NINE_D_AUTO_START);
         config.nineDFill = prefs.getBoolean(NINE_D_FILL_PREF_STRING, DEFAULT_NINE_D_FILL);
         config.nineDAutoResolution = prefs.getBoolean(NINE_D_AUTO_RES_PREF_STRING, DEFAULT_NINE_D_AUTO_RES);
+        config.nineDCameraSpeed = readNineDCameraSpeed(prefs);
 
         if (config.nineDAutoResolution) {
             // 16:9 like the PC monitor so the host adds no black bars; the phone crops to fill.

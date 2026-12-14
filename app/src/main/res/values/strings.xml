@@ -270,6 +270,11 @@
     <string name="summary_checkbox_show_9d_keys">Show shortcut keys for Cửu Long Tranh Bá (bag, skills, camera…) while streaming</string>
     <string name="title_9d_keys_opacity">9D key opacity</string>
     <string name="summary_9d_keys_opacity">Make the 9D keys more or less transparent</string>
+    <string name="title_9d_camera_speed">Camera speed</string>
+    <string name="summary_9d_camera_speed">How fast the camera turns when you drag on the Camera pad (like holding the right mouse button)</string>
+    <string name="nd_camera_speed_slow">Slow</string>
+    <string name="nd_camera_speed_normal">Normal</string>
+    <string name="nd_camera_speed_fast">Fast</string>
     <string name="title_reset_9d_keys">Reset 9D key positions</string>
     <string name="summary_reset_9d_keys">Put all 9D keys back to their default size and position</string>
     <string name="dialog_text_reset_9d_keys">Delete your saved 9D key layout?</string>

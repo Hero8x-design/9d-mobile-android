@@ -169,6 +169,15 @@
             android:summary="@string/summary_9d_keys_opacity"
             android:text="@string/suffix_osc_opacity"
             android:title="@string/title_9d_keys_opacity" />
+        <!-- 9D Mobile: drag speed of the Camera pad (right mouse button drag) -->
+        <ListPreference
+            android:key="list_9d_camera_speed"
+            android:dependency="checkbox_show_9d_keys"
+            android:title="@string/title_9d_camera_speed"
+            android:summary="@string/summary_9d_camera_speed"
+            android:entries="@array/nd_camera_speed_names"
+            android:entryValues="@array/nd_camera_speed_values"
+            android:defaultValue="1" />
         <com.limelight.preferences.ConfirmDelete9dKeysPreference
             android:dependency="checkbox_show_9d_keys"
             android:title="@string/title_reset_9d_keys"

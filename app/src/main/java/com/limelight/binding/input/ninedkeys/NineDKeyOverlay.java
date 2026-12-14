@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.preference.PreferenceManager;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -21,6 +22,8 @@ import android.widget.Toast;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.nvstream.input.KeyboardPacket;
+import com.limelight.nvstream.input.MouseButtonPacket;
+import com.limelight.preferences.PreferenceConfiguration;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -435,6 +438,10 @@ public class NineDKeyOverlay {
         handler.removeCallbacks(relayoutRunnable);
         removeViews();
         destroyed = true;
+        // The stream is going away: no camera pad step or cursor return any more
+        handler.removeCallbacks(camStepRunnable);
+        handler.removeCallbacks(camRestoreRunnable);
+        camCursorParked = false;
     }
 
     // ------------------------------------------------------------------ menu / edit
@@ -612,8 +619,7 @@ public class NineDKeyOverlay {
 
     /** Latched modifiers the PC must not see together with this overlay key. */
     private static byte modsToSuspend(int vk) {
-        if (isModifierVk(vk) || isArrowVk(vk)) {
-            // The camera arrows may be used together with Alt + stream click
+        if (isModifierVk(vk)) {
             return 0;
         }
         // Alt is only for Alt + stream click (khinh cong)
@@ -627,10 +633,6 @@ public class NineDKeyOverlay {
 
     private static boolean isModifierVk(int vk) {
         return vk == NineDKeyDefaults.VK_LCONTROL || vk == NineDKeyDefaults.VK_LMENU || vk == VK_LSHIFT;
-    }
-
-    private static boolean isArrowVk(int vk) {
-        return vk >= NineDKeyDefaults.VK_LEFT && vk <= NineDKeyDefaults.VK_DOWN;
     }
 
     /** Modifiers that are really down on the PC right now. */
@@ -691,8 +693,8 @@ public class NineDKeyOverlay {
 
     private boolean anyNonModifierHeld() {
         for (int vk : heldVks) {
-            // Modifiers and the camera arrows do not keep a one-shot Ctrl alive
-            if (!isModifierVk(vk) && !isArrowVk(vk)) {
+            // Modifiers do not keep a one-shot Ctrl alive
+            if (!isModifierVk(vk)) {
                 return true;
             }
         }
@@ -783,23 +785,235 @@ public class NineDKeyOverlay {
         }
     }
 
-    // ------------------------------------------------------------------ camera stick
+    // ------------------------------------------------------------------ camera pad
+    //
+    // The game turns the camera while the right mouse button is held, by the relative
+    // mouse movement (0.25 degree per count, XProc_MainGame::OnMousePoll), so the pad
+    // is a right button drag. The game does not hide or lock the cursor, so the PC cursor
+    // drifts along; a right button release over the bag, quick slots, buffs or party
+    // bar does something there (use / sell an item, cancel a buff...). So:
+    //  - a tap without movement sends nothing;
+    //  - past a small threshold the cursor is parked on a safe point of the 3D world
+    //    (above the character, below the top-center windows), then the right button is
+    //    pressed there and the finger movement is sent as relative mouse moves;
+    //  - an absolute cursor move is never sent while the button is down; when the cursor
+    //    may have drifted too far, the button is released, the cursor is parked again and
+    //    the button pressed again (on the other of two points, so Windows never sees a
+    //    double click, which opens the party menu on a player);
+    //  - on release the button goes up first, then the cursor goes back.
 
-    void stickChanged(int oldDirs, int newDirs) {
-        int[] dirs = {NineDKeyView.DIR_LEFT, NineDKeyView.DIR_UP, NineDKeyView.DIR_RIGHT, NineDKeyView.DIR_DOWN};
-        int[] vks = {NineDKeyDefaults.VK_LEFT, NineDKeyDefaults.VK_UP, NineDKeyDefaults.VK_RIGHT, NineDKeyDefaults.VK_DOWN};
+    private static final int CAM_IDLE = 0;
+    /** Finger down, not moved enough yet: nothing sent */
+    private static final int CAM_TRACKING = 1;
+    /** Cursor parked, the right button is pressed after CAM_PRESS_DELAY_MS */
+    private static final int CAM_ARMING = 2;
+    /** Right button down: finger moves are sent */
+    private static final int CAM_DRAGGING = 3;
+    /** Right button released to re-park the cursor after CAM_RELEASE_DELAY_MS */
+    private static final int CAM_RECENTER_UP = 4;
+    /** Cursor re-parked, the right button is pressed again after CAM_PRESS_DELAY_MS */
+    private static final int CAM_RECENTER_PARKED = 5;
 
-        // Releases first, then presses, so diagonals change cleanly
-        for (int i = 0; i < dirs.length; i++) {
-            if ((oldDirs & dirs[i]) != 0 && (newDirs & dirs[i]) == 0) {
-                sendKeyUpNow(vks[i]);
+    /** Finger movement (dp) before the drag starts */
+    private static final float CAM_START_DP = 8f;
+    /** Mouse counts per dp of finger movement at "Normal" (0.5 degree per dp) */
+    private static final float CAM_COUNTS_PER_DP = 2f;
+    /** Multiplier by the "Camera speed" setting: Slow / Normal / Fast (same as iOS) */
+    private static final float[] CAM_SPEED_MULT = {0.6f, 1.0f, 1.6f};
+    /** Wait after parking the cursor before pressing: a few game frames, and past the
+     *  game's 50 ms "mouse on game" cache (ND_MouseOnGame) */
+    private static final long CAM_PRESS_DELAY_MS = 50;
+    /** Wait after releasing the button before the cursor moves (re-park or return), so
+     *  the game handles the release where the button was held */
+    private static final long CAM_RELEASE_DELAY_MS = 40;
+    /** Counts the cursor may drift (sent since the last press) before it is re-parked */
+    private static final int CAM_DRIFT_X = 200;
+    private static final int CAM_DRIFT_Y = 120;
+    /** Two safe points (fractions of the video), used in turn; 1% apart (> 8 px) */
+    private static final float[] CAM_PARK_X = {0.50f, 0.51f};
+    private static final float CAM_PARK_Y = 0.33f;
+
+    private NineDKeyView camView;
+    private int camPhase = CAM_IDLE;
+    private float camStartX, camStartY, camLastX, camLastY;
+    /** Counts per pixel for this drag */
+    private float camCountsPerPx;
+    /** Movement not sent yet, in counts (the fraction is kept for the next send) */
+    private float camAccX, camAccY;
+    /** Counts sent since the right button was last pressed */
+    private int camDriftX, camDriftY;
+    private boolean camRmbDown;
+    /** The cursor is on a park point and has not been put back yet */
+    private boolean camCursorParked;
+    private int camNextPark;
+
+    private final Runnable camStepRunnable = new Runnable() {
+        @Override
+        public void run() {
+            camStep();
+        }
+    };
+    private final Runnable camRestoreRunnable = new Runnable() {
+        @Override
+        public void run() {
+            // Only when no new drag has parked the cursor again meanwhile
+            if (!destroyed && camCursorParked && (camPhase == CAM_IDLE || camPhase == CAM_TRACKING)) {
+                camCursorParked = false;
+                sink.restoreCursor();
             }
         }
-        for (int i = 0; i < dirs.length; i++) {
-            if ((oldDirs & dirs[i]) == 0 && (newDirs & dirs[i]) != 0 && !heldVks.contains(vks[i])) {
-                heldVks.add(vks[i]);
-                sink.key(vks[i], true, hostMods());
+    };
+
+    private boolean cameraInputAllowed() {
+        return !destroyed && shown && !editing;
+    }
+
+    void cameraDown(NineDKeyView view, float x, float y) {
+        if (!cameraInputAllowed()) {
+            return;
+        }
+        if (camView != null && camView != view) {
+            // Only one drag at a time
+            return;
+        }
+        if (camPhase != CAM_IDLE) {
+            cameraEnd();
+        }
+        camView = view;
+        camPhase = CAM_TRACKING;
+        camStartX = camLastX = x;
+        camStartY = camLastY = y;
+        camAccX = camAccY = 0f;
+
+        // Read the setting at each drag (it is changed outside the stream)
+        int speed = PreferenceConfiguration.readNineDCameraSpeed(
+                PreferenceManager.getDefaultSharedPreferences(context));
+        float density = context.getResources().getDisplayMetrics().density;
+        camCountsPerPx = CAM_COUNTS_PER_DP * CAM_SPEED_MULT[speed] / (density > 0 ? density : 1f);
+    }
+
+    void cameraMove(NineDKeyView view, float x, float y) {
+        if (view != camView || camPhase == CAM_IDLE) {
+            return;
+        }
+        if (!cameraInputAllowed()) {
+            cameraEnd();
+            return;
+        }
+        camAccX += (x - camLastX) * camCountsPerPx;
+        camAccY += (y - camLastY) * camCountsPerPx;
+        camLastX = x;
+        camLastY = y;
+
+        switch (camPhase) {
+            case CAM_TRACKING: {
+                float density = context.getResources().getDisplayMetrics().density;
+                float dx = x - camStartX, dy = y - camStartY;
+                float startPx = CAM_START_DP * (density > 0 ? density : 1f);
+                if (dx * dx + dy * dy >= startPx * startPx) {
+                    // Start: park the cursor, press the button a little later. The movement
+                    // so far stays in camAcc and is sent right after the press.
+                    handler.removeCallbacks(camRestoreRunnable);
+                    parkCursor();
+                    camPhase = CAM_ARMING;
+                    handler.postDelayed(camStepRunnable, CAM_PRESS_DELAY_MS);
+                }
+                break;
             }
+            case CAM_DRAGGING:
+                cameraFlush();
+                break;
+            default:
+                // Arming / re-parking: keep the movement for after the press
+                break;
+        }
+    }
+
+    void cameraUp(NineDKeyView view) {
+        if (view != camView) {
+            return;
+        }
+        cameraEnd();
+    }
+
+    private void parkCursor() {
+        sink.cursorTo(CAM_PARK_X[camNextPark], CAM_PARK_Y);
+        camNextPark = 1 - camNextPark;
+        camCursorParked = true;
+    }
+
+    /** Timed steps: press after arming, re-park after a release, press after re-parking. */
+    private void camStep() {
+        if (!cameraInputAllowed()) {
+            cameraEnd();
+            return;
+        }
+        switch (camPhase) {
+            case CAM_ARMING:
+            case CAM_RECENTER_PARKED:
+                sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, true);
+                camRmbDown = true;
+                camDriftX = camDriftY = 0;
+                camPhase = CAM_DRAGGING;
+                cameraFlush();
+                break;
+            case CAM_RECENTER_UP:
+                parkCursor();
+                camPhase = CAM_RECENTER_PARKED;
+                handler.postDelayed(camStepRunnable, CAM_PRESS_DELAY_MS);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /**
+     * Sends the whole counts of the pending movement (right button is down), at most one
+     * packet per touch event, but never more than the cursor may drift; when that limit
+     * stops the movement the cursor is re-parked and the rest is sent after that.
+     */
+    private void cameraFlush() {
+        int wantX = Math.round(camAccX);
+        int wantY = Math.round(camAccY);
+        int nx = clamp(wantX, -CAM_DRIFT_X - camDriftX, CAM_DRIFT_X - camDriftX);
+        int ny = clamp(wantY, -CAM_DRIFT_Y - camDriftY, CAM_DRIFT_Y - camDriftY);
+        if (nx != 0 || ny != 0) {
+            // The fraction (and anything over the drift limit) stays for the next send
+            camAccX -= nx;
+            camAccY -= ny;
+            camDriftX += nx;
+            camDriftY += ny;
+            sink.mouseMove((short) nx, (short) ny);
+        }
+
+        if (nx != wantX || ny != wantY) {
+            // The cursor went as far as allowed and may be near a window: release the
+            // button here, then re-park the cursor and press again
+            sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, false);
+            camRmbDown = false;
+            camPhase = CAM_RECENTER_UP;
+            handler.postDelayed(camStepRunnable, CAM_RELEASE_DELAY_MS);
+        }
+    }
+
+    /**
+     * Ends the drag: releases the right button at once and puts the cursor back a little
+     * later. Safe to call at any time (finger up, release all, edit mode, hide...).
+     */
+    private void cameraEnd() {
+        handler.removeCallbacks(camStepRunnable);
+        if (camRmbDown) {
+            camRmbDown = false;
+            sink.mouseButton(MouseButtonPacket.BUTTON_RIGHT, false);
+        }
+        camView = null;
+        camPhase = CAM_IDLE;
+        camAccX = camAccY = 0f;
+        camDriftX = camDriftY = 0;
+        if (camCursorParked && !destroyed) {
+            // After the release, so the game handles the release on the park point
+            handler.removeCallbacks(camRestoreRunnable);
+            handler.postDelayed(camRestoreRunnable, CAM_RELEASE_DELAY_MS);
         }
     }
 
@@ -810,6 +1024,9 @@ public class NineDKeyOverlay {
      * focus loss and connection end so no key stays stuck on the PC.
      */
     public void releaseAll() {
+        // Camera pad: right mouse button up first (the cursor goes back a little later)
+        cameraEnd();
+
         for (Runnable r : pendingKeyUps.values()) {
             handler.removeCallbacks(r);
         }

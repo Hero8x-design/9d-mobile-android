@@ -14,7 +14,7 @@ public final class NineDKeySpec {
         HOLD,
         /** Ctrl / Alt / Shift latch that is combined with the next key or a tap on the stream */
         LATCH_MOD,
-        /** Virtual stick that holds the arrow keys (camera) */
+        /** Camera pad: dragging on it = right mouse button drag on the PC (turns the camera) */
         CAMERA_STICK,
         /** Shows / hides the group 1 keys */
         MENU_TOGGLE,

@@ -6,7 +6,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.SystemClock;
@@ -22,14 +21,6 @@ import com.limelight.R;
  */
 @SuppressLint("ViewConstructor")
 public class NineDKeyView extends View {
-    // Camera stick: dead zone as a fraction of the radius
-    private static final float STICK_DEADZONE = 0.18f;
-
-    static final int DIR_LEFT = 1;
-    static final int DIR_UP = 2;
-    static final int DIR_RIGHT = 4;
-    static final int DIR_DOWN = 8;
-
     final NineDKeySpec spec;
     private final NineDKeyOverlay overlay;
     private final String label;
@@ -38,7 +29,6 @@ public class NineDKeyView extends View {
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint editPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path arrowPath = new Path();
 
     private final int colorRedDark, colorGold, colorText;
     private final float ringWidth;
@@ -49,8 +39,9 @@ public class NineDKeyView extends View {
     private boolean locked;
     private long downTime;
 
-    // Camera stick state
-    private int stickDirs;
+    // Camera pad: the finger that drags it (pointer id, -1 = none) and where it is,
+    // for the dot drawn under the finger
+    private int camPointerId = -1;
     private float knobX, knobY;
     private boolean knobActive;
 
@@ -104,7 +95,8 @@ public class NineDKeyView extends View {
         pressedKey = false;
         latched = false;
         locked = false;
-        stickDirs = 0;
+        // The finger may stay on the camera pad, but it no longer drags (a new touch is needed)
+        camPointerId = -1;
         knobActive = false;
         invalidate();
     }
@@ -123,7 +115,7 @@ public class NineDKeyView extends View {
         }
 
         int alpha = Math.round(opacity * 2.55f);
-        boolean active = pressedKey || latched;
+        boolean active = pressedKey || latched || knobActive;
 
         // Body
         fillPaint.setColor(active ? colorGold : colorRedDark);
@@ -137,7 +129,7 @@ public class NineDKeyView extends View {
         canvas.drawCircle(cx, cy, r, ringPaint);
 
         if (spec.kind == NineDKeySpec.Kind.CAMERA_STICK) {
-            drawStick(canvas, cx, cy, r, alpha);
+            drawCameraPad(canvas, cx, cy, r, active);
         }
         else {
             drawLabels(canvas, cx, cy, w, active);
@@ -199,49 +191,30 @@ public class NineDKeyView extends View {
         }
     }
 
-    private void drawStick(Canvas canvas, float cx, float cy, float r, int alpha) {
-        // Arrow marks at the 4 edges; lit when that arrow key is held
-        float a = r * 0.16f;
-        drawArrow(canvas, cx - r * 0.78f, cy, a, DIR_LEFT, alpha);
-        drawArrow(canvas, cx + r * 0.78f, cy, a, DIR_RIGHT, alpha);
-        drawArrow(canvas, cx, cy - r * 0.78f, a, DIR_UP, alpha);
-        drawArrow(canvas, cx, cy + r * 0.78f, a, DIR_DOWN, alpha);
-
-        float kx = knobActive ? knobX : cx;
-        float ky = knobActive ? knobY : cy;
-        float kr = r * 0.32f;
-        fillPaint.setColor(colorGold);
-        fillPaint.setAlpha(knobActive ? 230 : Math.max(alpha, 120));
-        canvas.drawCircle(kx, ky, kr, fillPaint);
-
-        if (!knobActive && label != null) {
-            textPaint.setColor(colorText);
-            setFittedSize(label, r * 0.22f, r * 1.2f);
-            canvas.drawText(label, cx, cy + r * 0.55f, textPaint);
+    /** Camera pad: a plain round pad with its label (no arrows); a dot follows the finger. */
+    private void drawCameraPad(Canvas canvas, float cx, float cy, float r, boolean active) {
+        if (label != null) {
+            textPaint.setColor(active ? colorRedDark : colorText);
+            textPaint.setAlpha(255);
+            setFittedSize(label, r * 0.34f, r * 1.5f);
+            canvas.drawText(label, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint);
         }
-    }
 
-    private void drawArrow(Canvas canvas, float x, float y, float a, int dir, int alpha) {
-        arrowPath.reset();
-        switch (dir) {
-            case DIR_LEFT:
-                arrowPath.moveTo(x - a, y); arrowPath.lineTo(x + a, y - a); arrowPath.lineTo(x + a, y + a);
-                break;
-            case DIR_RIGHT:
-                arrowPath.moveTo(x + a, y); arrowPath.lineTo(x - a, y - a); arrowPath.lineTo(x - a, y + a);
-                break;
-            case DIR_UP:
-                arrowPath.moveTo(x, y - a); arrowPath.lineTo(x - a, y + a); arrowPath.lineTo(x + a, y + a);
-                break;
-            default:
-                arrowPath.moveTo(x, y + a); arrowPath.lineTo(x - a, y - a); arrowPath.lineTo(x + a, y - a);
-                break;
+        if (knobActive) {
+            // Keep the dot inside the pad even when the finger drags outside it
+            float dx = knobX - cx, dy = knobY - cy;
+            float dist = (float) Math.sqrt(dx * dx + dy * dy);
+            float kr = r * 0.18f;
+            float max = r - kr;
+            float kx = knobX, ky = knobY;
+            if (dist > max && dist > 0) {
+                kx = cx + dx * max / dist;
+                ky = cy + dy * max / dist;
+            }
+            fillPaint.setColor(Color.WHITE);
+            fillPaint.setAlpha(170);
+            canvas.drawCircle(kx, ky, kr, fillPaint);
         }
-        arrowPath.close();
-        boolean lit = (stickDirs & dir) != 0;
-        fillPaint.setColor(lit ? Color.WHITE : colorGold);
-        fillPaint.setAlpha(lit ? 255 : Math.max(alpha, 150));
-        canvas.drawPath(arrowPath, fillPaint);
     }
 
     // ------------------------------------------------------------------ touch
@@ -249,6 +222,11 @@ public class NineDKeyView extends View {
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (spec.kind == NineDKeySpec.Kind.CAMERA_STICK && !overlay.isEditing()) {
+            onCameraTouch(e);
+            return true;
+        }
+
         // Only the first finger on this key counts (same rule as VirtualControllerElement).
         // Extra fingers on the same key are swallowed.
         if (e.getActionIndex() != 0) {
@@ -264,11 +242,6 @@ public class NineDKeyView extends View {
             case MotionEvent.ACTION_DOWN:
                 downTime = SystemClock.uptimeMillis();
                 onDown(e);
-                break;
-            case MotionEvent.ACTION_MOVE:
-                if (spec.kind == NineDKeySpec.Kind.CAMERA_STICK) {
-                    updateStick(e.getX(0), e.getY(0));
-                }
                 break;
             case MotionEvent.ACTION_UP:
                 onUp(false);
@@ -294,10 +267,6 @@ public class NineDKeyView extends View {
             case LATCH_MOD:
                 pressedKey = true;
                 overlay.modifierDown(this);
-                break;
-            case CAMERA_STICK:
-                knobActive = true;
-                updateStick(e.getX(0), e.getY(0));
                 break;
             case MENU_TOGGLE:
             case EDIT_TOGGLE:
@@ -325,10 +294,6 @@ public class NineDKeyView extends View {
                 if (wasPressed) {
                     overlay.modifierUp(this, SystemClock.uptimeMillis() - downTime);
                 }
-                break;
-            case CAMERA_STICK:
-                knobActive = false;
-                setStickDirs(0);
                 break;
             case MENU_TOGGLE:
                 if (wasPressed && !cancelled) {
@@ -359,48 +324,64 @@ public class NineDKeyView extends View {
         invalidate();
     }
 
-    private void updateStick(float x, float y) {
-        float w = getWidth(), h = getHeight();
-        float r = Math.min(w, h) / 2f;
-        float dx = x - w / 2f, dy = y - h / 2f;
-        float dist = (float) Math.sqrt(dx * dx + dy * dy);
+    // ------------------------------------------------------------------ camera pad
 
-        // Keep the knob inside the stick
-        if (dist > r && dist > 0) {
-            knobX = w / 2f + dx * r / dist;
-            knobY = h / 2f + dy * r / dist;
-        }
-        else {
-            knobX = x;
-            knobY = y;
-        }
+    /**
+     * Camera pad = right mouse button drag on the PC. Only the first finger on the pad
+     * drags (followed by pointer id, so another finger on the pad never takes over);
+     * the finger may leave the pad while it drags. The overlay sends the mouse input.
+     */
+    private void onCameraTouch(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downTime = SystemClock.uptimeMillis();
+                camPointerId = e.getPointerId(0);
+                knobActive = true;
+                knobX = e.getX(0);
+                knobY = e.getY(0);
+                overlay.cameraDown(this, knobX, knobY);
+                invalidate();
+                break;
 
-        int dirs = 0;
-        if (r > 0 && dist >= r * STICK_DEADZONE) {
-            // 8 sectors of 45 degrees, 0 = right, counter-clockwise (screen y points down)
-            double angle = Math.toDegrees(Math.atan2(-dy, dx));
-            int sector = (int) Math.round(angle / 45.0);
-            sector = ((sector % 8) + 8) % 8;
-            switch (sector) {
-                case 0: dirs = DIR_RIGHT; break;
-                case 1: dirs = DIR_RIGHT | DIR_UP; break;
-                case 2: dirs = DIR_UP; break;
-                case 3: dirs = DIR_LEFT | DIR_UP; break;
-                case 4: dirs = DIR_LEFT; break;
-                case 5: dirs = DIR_LEFT | DIR_DOWN; break;
-                case 6: dirs = DIR_DOWN; break;
-                default: dirs = DIR_RIGHT | DIR_DOWN; break;
+            case MotionEvent.ACTION_MOVE: {
+                if (camPointerId < 0) {
+                    break;
+                }
+                int index = e.findPointerIndex(camPointerId);
+                if (index < 0) {
+                    break;
+                }
+                knobX = e.getX(index);
+                knobY = e.getY(index);
+                // One send per touch event: the latest position covers the batched ones
+                overlay.cameraMove(this, knobX, knobY);
+                invalidate();
+                break;
             }
+
+            case MotionEvent.ACTION_POINTER_UP:
+                if (camPointerId >= 0 && e.getPointerId(e.getActionIndex()) == camPointerId) {
+                    endCameraTouch();
+                }
+                break;
+
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                endCameraTouch();
+                break;
+
+            default:
+                break;
         }
-        setStickDirs(dirs);
-        invalidate();
     }
 
-    private void setStickDirs(int dirs) {
-        if (dirs != stickDirs) {
-            int old = stickDirs;
-            stickDirs = dirs;
-            overlay.stickChanged(old, dirs);
+    private void endCameraTouch() {
+        boolean dragging = camPointerId >= 0;
+        camPointerId = -1;
+        knobActive = false;
+        if (dragging) {
+            overlay.cameraUp(this);
         }
+        invalidate();
     }
 }

@@ -466,20 +466,80 @@ public class NvConnection {
     
     public void sendMouseMove(final short deltaX, final short deltaY)
     {
+        // 9D Mobile: the cursor left the remembered position
+        forgetMousePosition();
         if (!isMonkey) {
             MoonBridge.sendMouseMove(deltaX, deltaY);
         }
     }
 
+    /**
+     * 9D Mobile: relative move that keeps the remembered cursor position (the camera
+     * pad drags with the right button and puts the cursor back afterwards).
+     */
+    public void sendMouseMoveUntracked(final short deltaX, final short deltaY)
+    {
+        if (!isMonkey) {
+            MoonBridge.sendMouseMove(deltaX, deltaY);
+        }
+    }
+
+    private void forgetMousePosition()
+    {
+        synchronized (lastMousePositionLock) {
+            lastMousePosition = null;
+        }
+    }
+
     public void sendMousePosition(short x, short y, short referenceWidth, short referenceHeight)
+    {
+        // 9D Mobile: remember where stream input last put the cursor (see restoreMousePosition)
+        synchronized (lastMousePositionLock) {
+            lastMousePosition = new short[] {x, y, referenceWidth, referenceHeight};
+        }
+        if (!isMonkey) {
+            MoonBridge.sendMousePosition(x, y, referenceWidth, referenceHeight);
+        }
+    }
+
+    // 9D Mobile: last absolute cursor position sent by sendMousePosition, null if none yet
+    private final Object lastMousePositionLock = new Object();
+    private short[] lastMousePosition;
+
+    /**
+     * 9D Mobile: moves the cursor without changing the remembered position
+     * (the camera pad parks the cursor on a safe point while it drags).
+     */
+    public void sendMousePositionUntracked(short x, short y, short referenceWidth, short referenceHeight)
     {
         if (!isMonkey) {
             MoonBridge.sendMousePosition(x, y, referenceWidth, referenceHeight);
         }
     }
 
+    /**
+     * 9D Mobile: puts the cursor back on the last position sent by sendMousePosition.
+     * @return false if no position was ever sent (nothing is sent then)
+     */
+    public boolean restoreMousePosition()
+    {
+        short[] pos;
+        synchronized (lastMousePositionLock) {
+            pos = lastMousePosition;
+        }
+        if (pos == null) {
+            return false;
+        }
+        if (!isMonkey) {
+            MoonBridge.sendMousePosition(pos[0], pos[1], pos[2], pos[3]);
+        }
+        return true;
+    }
+
     public void sendMouseMoveAsMousePosition(short deltaX, short deltaY, short referenceWidth, short referenceHeight)
     {
+        // 9D Mobile: the cursor left the remembered position
+        forgetMousePosition();
         if (!isMonkey) {
             MoonBridge.sendMouseMoveAsMousePosition(deltaX, deltaY, referenceWidth, referenceHeight);
         }

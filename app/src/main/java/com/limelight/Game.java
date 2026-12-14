@@ -2843,7 +2843,30 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void mouseMove(short dx, short dy) {
         if (conn != null) {
-            conn.sendMouseMove(dx, dy);
+            // Untracked: the camera pad puts the cursor back where the stream input left it
+            conn.sendMouseMoveUntracked(dx, dy);
+        }
+    }
+
+    // Reference size for cursorTo(): fractions are sent in 1/10000 of the video
+    private static final short NINE_D_CURSOR_REF = 10000;
+
+    @Override
+    public void cursorTo(float fx, float fy) {
+        if (conn != null) {
+            fx = Math.max(0f, Math.min(1f, fx));
+            fy = Math.max(0f, Math.min(1f, fy));
+            conn.sendMousePositionUntracked((short) Math.round(fx * NINE_D_CURSOR_REF),
+                    (short) Math.round(fy * NINE_D_CURSOR_REF),
+                    NINE_D_CURSOR_REF, NINE_D_CURSOR_REF);
+        }
+    }
+
+    @Override
+    public void restoreCursor() {
+        // Trackpad mode moves the cursor relatively, so no absolute position to go back to
+        if (conn != null && !prefConfig.touchscreenTrackpad) {
+            conn.restoreMousePosition();
         }
     }
 

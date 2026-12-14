@@ -43,6 +43,18 @@
         <item>71</item>
     </string-array>
 
+    <!-- 9D Mobile: camera pad drag speed (same values as the iOS setting: 0 / 1 / 2) -->
+    <string-array name="nd_camera_speed_names">
+        <item>@string/nd_camera_speed_slow</item>
+        <item>@string/nd_camera_speed_normal</item>
+        <item>@string/nd_camera_speed_fast</item>
+    </string-array>
+    <string-array name="nd_camera_speed_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
+
     <!-- Don't forget to update locales_config.xml when you modify this! -->
     <string-array name="language_names" translatable="false">
         <item>Default</item>

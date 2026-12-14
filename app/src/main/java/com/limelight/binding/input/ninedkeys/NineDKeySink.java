@@ -15,7 +15,20 @@ public interface NineDKeySink {
     /** @param button MouseButtonPacket.BUTTON_* */
     void mouseButton(byte button, boolean down);
 
+    /**
+     * Relative mouse move (camera pad). Does not change the remembered cursor
+     * position that {@link #restoreCursor()} goes back to.
+     */
     void mouseMove(short dx, short dy);
+
+    /**
+     * Puts the PC cursor on a point of the video, given as fractions (0..1) of its
+     * width and height. Not remembered as the user's cursor position.
+     */
+    void cursorTo(float fx, float fy);
+
+    /** Puts the PC cursor back where the stream input last put it (if that is known). */
+    void restoreCursor();
 
     void scroll(byte clicks);
 

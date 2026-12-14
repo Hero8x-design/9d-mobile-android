@@ -1105,7 +1105,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     Toast.makeText(PcView.this, R.string.nd_only_9d_app, Toast.LENGTH_LONG).show();
                     return true;
                 }
-                ServerHelper.doStart(this, running, computer.details, managerBinder);
+                // Running already: no frame picker, the session keeps its frame
+                ServerHelper.doResume(this, running, computer.details, managerBinder);
                 return true;
             }
 

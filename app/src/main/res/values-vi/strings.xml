@@ -268,18 +268,24 @@
     <!-- 9D Mobile: vào thẳng game -->
     <string name="title_checkbox_9d_auto_start">Vào thẳng game</string>
     <string name="summary_checkbox_9d_auto_start">Mở app là tự kết nối PC và vào Cửu Long Tranh Bá luôn</string>
-    <string name="title_checkbox_9d_fill_screen">Phủ kín màn điện thoại</string>
-    <string name="summary_checkbox_9d_fill_screen">PC mở game đúng khổ màn điện thoại, hình phủ kín màn (không viền đen). Bật/tắt trong game bằng nút ⛶</string>
-    <string name="title_checkbox_9d_auto_resolution">Tự chọn độ phân giải</string>
-    <string name="summary_checkbox_9d_auto_resolution">Stream 1920x1080 (màn nhỏ thì 1280x720), 60 FPS; bỏ qua cài đặt độ phân giải, FPS và bitrate ở trên</string>
+    <!-- 9D Remote: bảng chọn khung game trước mỗi lần mở (thay cho ô phủ kín / tự chọn độ phân giải) -->
+    <string name="nd_frame_title">Chọn khung game</string>
+    <string name="nd_frame_explain">Điện thoại hiện trọn khung game trên PC, không cắt mất phần nào. Khung khác tỉ lệ màn điện thoại sẽ có viền đen. Màn hình PC đổi theo khung khi chơi và trở lại như cũ khi thoát game.</string>
+    <string name="nd_frame_fit">Vừa màn điện thoại</string>
+    <string name="nd_frame_fit_summary">Đầy màn, không viền (khung game theo tỉ lệ điện thoại)</string>
+    <string name="nd_frame_last">(lần trước)</string>
+    <string name="nd_fill_locked">Khung game này luôn hiện trọn, không cắt cho đầy màn</string>
+    <!-- 9D Remote: dải chữ phía trên bàn phím -->
+    <string name="nd_typed_hint">Chữ bạn gõ sẽ hiện ở đây</string>
     <!-- 9D Remote: chỉ game 9D, chỉ PC đã ghép bằng mã QR của launcher -->
     <string name="nd_only_9d_app">9D Remote chỉ mở được Cửu Long Tranh Bá.</string>
     <string name="nd_pc_no_9d_app">PC này chưa có mục Cửu Long Tranh Bá. Trên PC, mở launcher 9D và bấm \"Chơi trên điện thoại\" rồi thử lại.</string>
     <string name="nd_pair_scan_qr">Để ghép PC này, hãy quét mã QR trong launcher 9D trên PC (nút \"Chơi trên điện thoại\").</string>
     <string name="nd_auto_start_not_found">Không thấy Cửu Long Tranh Bá trên PC, hãy bấm \"Chơi trên điện thoại\" trên launcher 9D ở PC</string>
     <string name="nd_auto_start_other_running">PC đang chạy ứng dụng khác, chạm vào Cửu Long Tranh Bá để đóng nó và vào game</string>
-    <string name="nd_quit_title">Rời game?</string>
+    <string name="nd_quit_title">Tùy chọn game</string>
     <string name="nd_switch_client">Đổi / mở thêm client</string>
+    <string name="nd_switch_not_connected">Chưa kết nối xong với game, thử lại sau giây lát</string>
     <string name="nd_quit_game">Thoát game (đóng trên PC)</string>
     <string name="nd_quit_leave">Tạm rời (giữ game chạy)</string>
     <string name="nd_quit_cancel">Huỷ</string>

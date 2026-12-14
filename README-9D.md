@@ -14,8 +14,13 @@ Android: PC chạy game và Sunshine, điện thoại nhận hình và gửi tha
 - Tên app "9D Mobile", applicationId `online.ninedragons.mobile` (bản root: `online.ninedragons.mobile.root`), bản 1.1.1 (versionCode 3), giao diện đỏ/vàng.
 - Nút phím 9D trên màn hình (kéo thả, đổi cỡ, lưu bố cục, đặt lại trong Cài đặt).
 - Ghép bằng mã QR `ninedm://pair?...` của launcher 9D (nút **Quét mã QR**, hoặc quét bằng app camera; vẫn nhận kiểu cũ `9dm://`). Chỉ khi ghép bằng mã PIN của QR điện thoại mới xưng tên "9DMobile" (launcher tự trả lời); ghép tay thì xưng tên máy (Build.MODEL) và nhập mã PIN ở hàng "Ghép không dùng QR" của launcher.
-- Vào thẳng game khi mở app từ biểu tượng; phủ kín màn; tự chọn 1080p/720p 60 FPS; chỉ hiện Cửu Long Tranh Bá.
-- Nút Kết thúc / nút Back: Thoát game (đóng trên PC) / Tạm rời / Huỷ.
+- Vào thẳng game khi mở app từ biểu tượng; chỉ hiện Cửu Long Tranh Bá.
+- Bảng **Chọn khung game** trước mỗi lần mở game mới (không hiện khi vào lại game đang chạy): "Vừa màn điện thoại" (luồng
+  1080p/720p 60 FPS, PC vẽ game theo tỉ lệ điện thoại, điện thoại phủ kín) hoặc 1 cỡ client 1024x768 … 1920x1080 (luồng đúng
+  cỡ đó, hiện trọn có viền đen, không cắt; báo launcher qua `gcmap` bit 31). Hợp đồng với launcher:
+  `9D-build\tools\launcher\MOBILE-FRAME.md`. Hai ô cũ "Phủ kín màn" / "Tự chọn độ phân giải" đã bỏ.
+- Mở bàn phím trong game: ẩn nút 9D (nhả hết phím đang giữ), hiện dải chữ đã gõ ngay trên bàn phím; đóng bàn phím là nút về.
+- Nút Kết thúc / nút Back: Đổi / mở thêm client / Thoát game (đóng trên PC) / Tạm rời / Huỷ.
 
 ## Tự build
 
@@ -61,8 +66,15 @@ tablets: the PC runs the game and Sunshine, the device shows the video and sends
 - App name "9D Mobile", applicationId `online.ninedragons.mobile` (root flavor: `online.ninedragons.mobile.root`), 1.1.1 (versionCode 3), red/gold theme.
 - On-screen 9D keys (move, resize, saved layout, reset in Settings).
 - QR pairing with the 9D launcher's `ninedm://pair?...` code (**Scan QR** button or any camera app; the old `9dm://` still works). Only a pairing with the QR's PIN uses the name "9DMobile" (the launcher answers it by itself); a manual pairing uses the phone model (Build.MODEL) and its PIN is typed in the launcher's "Pairing without the QR" row.
-- Auto start from the app icon, fill screen, automatic 1080p/720p 60 FPS, only the 9D game in the app grid.
-- Exit key / Back: Quit game (close it on the PC) / Leave for now / Cancel.
+- Auto start from the app icon, only the 9D game in the app grid.
+- **Choose the game frame** before every fresh launch (not when resuming a running game): "Fit the phone screen"
+  (1080p/720p 60 FPS stream, the PC draws the game in the phone's shape, the phone crops to fill) or a client size
+  1024x768 … 1920x1080 (stream of exactly that size, shown whole with black bars, never cropped; the launcher is told
+  through `gcmap` bit 31). Launcher contract: `9D-build\tools\launcher\MOBILE-FRAME.md`. The old "Fill the phone screen" /
+  "Automatic resolution" settings are gone.
+- Opening the keyboard in game hides the 9D keys (everything held is released) and shows what you type in a bar right
+  above the keyboard; closing the keyboard brings the keys back.
+- Exit key / Back: Switch / open another client / Quit game (close it on the PC) / Leave for now / Cancel.
 
 ## Building
 

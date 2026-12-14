@@ -193,16 +193,8 @@
             android:key="checkbox_9d_auto_start"
             android:summary="@string/summary_checkbox_9d_auto_start"
             android:title="@string/title_checkbox_9d_auto_start" />
-        <CheckBoxPreference
-            android:defaultValue="true"
-            android:key="checkbox_9d_fill_screen"
-            android:summary="@string/summary_checkbox_9d_fill_screen"
-            android:title="@string/title_checkbox_9d_fill_screen" />
-        <CheckBoxPreference
-            android:defaultValue="true"
-            android:key="checkbox_9d_auto_resolution"
-            android:summary="@string/summary_checkbox_9d_auto_resolution"
-            android:title="@string/title_checkbox_9d_auto_resolution" />
+        <!-- 9D Remote: no "Fill the phone screen" / "Automatic resolution" checkboxes any more,
+             the game frame is chosen in a picker before each launch (MOBILE-FRAME.md) -->
         <!-- 9D Remote: no "show only Cửu Long Tranh Bá" switch, the app is always 9D-only -->
         <CheckBoxPreference
             android:key="checkbox_vibrate_osc"

@@ -35,6 +35,7 @@ import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.Dialog;
+import com.limelight.utils.NineDFrame;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
@@ -55,6 +56,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.hardware.input.InputManager;
@@ -69,7 +71,9 @@ import android.os.IBinder;
 import android.preference.PreferenceManager;
 import android.util.DisplayMetrics;
 import android.util.Rational;
+import android.util.TypedValue;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
@@ -80,10 +84,13 @@ import android.view.View;
 import android.view.View.OnGenericMotionListener;
 import android.view.View.OnSystemUiVisibilityChangeListener;
 import android.view.View.OnTouchListener;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -133,6 +140,21 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private X509Certificate quitServerCert;
     private AlertDialog quitDialog;
     private boolean quittingOnPc;
+    // 9D Remote: game frame of this stream (MOBILE-FRAME.md). Unknown = a resumed session whose
+    // frame this app does not know: 16:9 stream shown whole, like an exact frame.
+    private static final int NINE_D_FRAME_UNKNOWN = 0;
+    private static final int NINE_D_FRAME_FIT = 1;
+    private static final int NINE_D_FRAME_EXACT = 2;
+    private int nineDFrameMode = NINE_D_FRAME_UNKNOWN;
+    private int nineDFrameWidth, nineDFrameHeight;
+    // 9D Remote: typed-text bar docked above the on-screen keyboard
+    private HorizontalScrollView nineDTypedBar;
+    private TextView nineDTypedText;
+    private final StringBuilder nineDTyped = new StringBuilder();
+    private boolean nineDImeOpen;
+    private boolean nineDKeysHiddenForIme;
+    private ViewTreeObserver.OnGlobalLayoutListener nineDImeLayoutListener;
+    private static final int NINE_D_TYPED_MAX_CHARS = 500;
 
     private PreferenceConfiguration prefConfig;
     private SharedPreferences tombstonePrefs;
@@ -239,6 +261,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
+
+        // 9D Remote: the game frame picked before the launch (overrides size and bitrate)
+        readNineDFrame();
 
         // Enter landscape unless we're on a square screen
         setPreferredOrientationForCurrentDisplay();
@@ -507,7 +532,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setColorSpace(decoderRenderer.getPreferredColorSpace())
                 .setColorRange(decoderRenderer.getPreferredColorRange())
                 .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
-                .setClientAspectMilli(isNineDFillActive() ? getScreenAspectMilli() : 0)
+                .setClientAspectMilli(getNineDClientAspectMilli())
+                .setNineDExactFrame(nineDFrameMode == NINE_D_FRAME_EXACT)
                 .build();
 
         // Initialize the connection
@@ -549,6 +575,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             nineDOverlay.refreshLayout();
             nineDOverlay.show();
         }
+
+        // 9D Remote: typed-text bar above the on-screen keyboard (on top of the 9D keys)
+        createNineDTypedBar((FrameLayout) streamView.getParent(), backgroundTouchView);
 
         if (prefConfig.usbDriver) {
             // Start the USB driver
@@ -641,6 +670,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     // hide() also releases every held key
                     nineDOverlay.hide();
                 }
+                if (nineDTypedBar != null) {
+                    nineDTypedBar.setVisibility(View.GONE);
+                }
 
                 performanceOverlayView.setVisibility(View.GONE);
                 notificationOverlayView.setVisibility(View.GONE);
@@ -660,7 +692,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     virtualController.show();
                 }
 
-                if (nineDOverlay != null) {
+                if (nineDImeOpen) {
+                    // The keyboard is still up: keep the 9D keys away, show the typed text
+                    if (nineDOverlay != null) {
+                        nineDKeysHiddenForIme = true;
+                    }
+                    if (nineDTypedBar != null) {
+                        nineDTypedBar.setVisibility(View.VISIBLE);
+                    }
+                }
+                else if (nineDOverlay != null) {
                     nineDOverlay.show();
                 }
 
@@ -857,7 +898,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // On M, we can explicitly set the optimal display mode
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Display.Mode bestMode = display.getMode();
-            boolean isNativeResolutionStream = PreferenceConfiguration.isNativeResolution(prefConfig.width, prefConfig.height);
+            // 9D Remote: an exact game frame (1440x900...) is not the phone's native size,
+            // so it must not switch the phone's own display mode
+            boolean isNativeResolutionStream = nineDFrameMode != NINE_D_FRAME_EXACT &&
+                    PreferenceConfiguration.isNativeResolution(prefConfig.width, prefConfig.height);
             boolean refreshRateIsGood = isRefreshRateGoodMatch(bestMode.getRefreshRate());
             boolean refreshRateIsEqual = isRefreshRateEqualMatch(bestMode.getRefreshRate());
 
@@ -1020,7 +1064,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // Set the surface to scale based on the aspect ratio of the stream
             streamView.setDesiredAspectRatio((double)prefConfig.width / (double)prefConfig.height);
 
-            // 9D Mobile: crop to fill; the PC draws the game in a band of the phone's shape
+            // 9D Mobile: crop to fill; the PC draws the game in a band of the phone's shape.
+            // 9D Remote: an exact (or unknown) frame is always shown whole: aspect-fit with
+            // black bars, so the StreamView is exactly the video area and touch maps 1:1.
             streamView.setFillMode(isNineDFillActive());
         }
 
@@ -1113,6 +1159,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (nineDOverlay != null) {
             nineDOverlay.destroy();
             nineDOverlay = null;
+        }
+        if (nineDImeLayoutListener != null) {
+            ViewTreeObserver vto = getWindow().getDecorView().getViewTreeObserver();
+            if (vto.isAlive()) {
+                vto.removeOnGlobalLayoutListener(nineDImeLayoutListener);
+            }
+            nineDImeLayoutListener = null;
         }
         if (keyboardTranslator != null) {
             InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
@@ -1462,6 +1515,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 // UTF-8 events don't auto-repeat on the host side.
                 int unicodeChar = event.getUnicodeChar();
                 if ((unicodeChar & KeyCharacterMap.COMBINING_ACCENT) == 0 && (unicodeChar & KeyCharacterMap.COMBINING_ACCENT_MASK) != 0) {
+                    echoNineDTypedText(""+(char)unicodeChar);
                     conn.sendUtf8Text(""+(char)unicodeChar);
                     return true;
                 }
@@ -1474,6 +1528,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return true;
             }
 
+            // 9D Remote: display only, the key goes to the PC exactly as before
+            echoNineDTypedKey(event);
             conn.sendKeyboardInput(translated, KeyboardPacket.KEY_DOWN, getModifierState(event),
                     keyboardTranslator.hasNormalizedMapping(event.getKeyCode(), event.getDeviceId()) ? 0 : MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);
         }
@@ -1563,6 +1619,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return false;
         }
 
+        echoNineDTypedText(event.getCharacters());
         conn.sendUtf8Text(event.getCharacters());
         return true;
     }
@@ -1586,6 +1643,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // If the keyboard was hidden and is still hidden a moment later, show it directly.
         final boolean wasVisible = isImeVisible();
         inputManager.toggleSoftInput(0, 0);
+        // 9D Remote: in case no layout pass reports the keyboard change, look again shortly
+        scheduleNineDImeCheck();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !wasVisible) {
             streamView.postDelayed(new Runnable() {
                 @Override
@@ -2892,12 +2951,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void toggleFill() {
+        // 9D Remote: an exact (or unknown) frame is never cropped
+        if (nineDFrameMode != NINE_D_FRAME_FIT) {
+            Toast.makeText(this, R.string.nd_fill_locked, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // For this stream only: the old "Fill the phone screen" setting is no longer read
         boolean fill = !streamView.isFillMode();
         streamView.setFillMode(fill);
         prefConfig.nineDFill = fill;
-        PreferenceManager.getDefaultSharedPreferences(this).edit()
-                .putBoolean(PreferenceConfiguration.NINE_D_FILL_PREF_STRING, fill)
-                .apply();
     }
 
     @Override
@@ -2908,8 +2970,311 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // 9D Mobile: crop-to-fill, quit dialog
 
     private boolean isNineDFillActive() {
-        // Stretch already fills the screen (distorted), so it wins
-        return prefConfig.nineDFill && !prefConfig.stretchVideo;
+        // Stretch already fills the screen (distorted), so it wins.
+        // 9D Remote: only "Fit the phone screen" crops; an exact or unknown frame never does.
+        return nineDFrameMode == NINE_D_FRAME_FIT && prefConfig.nineDFill && !prefConfig.stretchVideo;
+    }
+
+    /**
+     * 9D Remote: the frame from the intent (MOBILE-FRAME.md 3.1). Exact = stream exactly W x H
+     * with a bitrate for that size; exact and unknown never stretch or crop.
+     */
+    private void readNineDFrame() {
+        String frame = getIntent().getStringExtra(NineDFrame.EXTRA);
+        int[] size = NineDFrame.parseSize(frame);
+        if (size != null) {
+            nineDFrameMode = NINE_D_FRAME_EXACT;
+            nineDFrameWidth = size[0];
+            nineDFrameHeight = size[1];
+            prefConfig.width = size[0];
+            prefConfig.height = size[1];
+            prefConfig.bitrate = NineDFrame.bitrateKbps(size[0], size[1], prefConfig.fps);
+            prefConfig.stretchVideo = false;
+        }
+        else if (NineDFrame.FIT.equals(frame)) {
+            nineDFrameMode = NINE_D_FRAME_FIT;
+        }
+        else {
+            nineDFrameMode = NINE_D_FRAME_UNKNOWN;
+            prefConfig.stretchVideo = false;
+        }
+        LimeLog.info("9D frame: " + (frame != null ? frame : "unknown") + ", stream " +
+                prefConfig.width + "x" + prefConfig.height + "x" + prefConfig.fps +
+                " at " + prefConfig.bitrate + " kbps");
+    }
+
+    /** gcmap bits 16..29: the client frame's aspect (exact), else the phone's (fit / unknown). */
+    private int getNineDClientAspectMilli() {
+        switch (nineDFrameMode) {
+            case NINE_D_FRAME_EXACT:
+                return NineDFrame.aspectMilli(nineDFrameWidth, nineDFrameHeight);
+            case NINE_D_FRAME_FIT:
+                return isNineDFillActive() ? getScreenAspectMilli() : 0;
+            default:
+                // Only matters if the session turns out not to be running: the launcher then
+                // draws the game in the phone's shape (never the PC mode), shown whole here
+                return getScreenAspectMilli();
+        }
+    }
+
+    // ------------------------------------------------------------------ 9D typed-text bar
+
+    private void createNineDTypedBar(FrameLayout parent, View insetsView) {
+        float dp = getResources().getDisplayMetrics().density;
+
+        nineDTypedText = new TextView(this);
+        nineDTypedText.setSingleLine(true);
+        nineDTypedText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        nineDTypedText.setTextColor(Color.WHITE);
+        nineDTypedText.setHintTextColor(0x99FFFFFF);
+        nineDTypedText.setHint(R.string.nd_typed_hint);
+        nineDTypedText.setPadding(Math.round(14 * dp), Math.round(8 * dp), Math.round(14 * dp), Math.round(8 * dp));
+        nineDTypedText.setFocusable(false);
+        nineDTypedText.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                // Long text: keep the end (what was just typed) in view
+                scrollNineDTypedToEnd();
+            }
+        });
+
+        nineDTypedBar = new HorizontalScrollView(this);
+        nineDTypedBar.setHorizontalScrollBarEnabled(false);
+        nineDTypedBar.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        nineDTypedBar.setBackgroundColor(0xCC000000);
+        // Never take the focus: the keyboard must keep typing into the stream view
+        nineDTypedBar.setFocusable(false);
+        nineDTypedBar.setFocusableInTouchMode(false);
+        nineDTypedBar.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        nineDTypedBar.addView(nineDTypedText, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        nineDTypedBar.setVisibility(View.GONE);
+        parent.addView(nineDTypedBar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM));
+
+        // The keyboard opening/closing changes the window's insets and visible frame
+        nineDImeLayoutListener = new ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                updateNineDImeState();
+            }
+        };
+        getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(nineDImeLayoutListener);
+        insetsView.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                v.post(nineDImeCheck);
+                return v.onApplyWindowInsets(insets);
+            }
+        });
+    }
+
+    private final Runnable nineDImeCheck = new Runnable() {
+        @Override
+        public void run() {
+            updateNineDImeState();
+        }
+    };
+
+    private void scheduleNineDImeCheck() {
+        if (nineDTypedBar != null) {
+            nineDTypedBar.removeCallbacks(nineDImeCheck);
+            nineDTypedBar.postDelayed(nineDImeCheck, 400);
+            nineDTypedBar.postDelayed(nineDImeCheck, 1000);
+        }
+    }
+
+    /** Finds out if the on-screen keyboard is up and where its top edge is, then reacts. */
+    private void updateNineDImeState() {
+        if (nineDTypedBar == null || isFinishing()) {
+            return;
+        }
+        View decor = getWindow().getDecorView();
+        if (decor.getHeight() <= 0) {
+            return;
+        }
+        int[] loc = new int[2];
+        decor.getLocationOnScreen(loc);
+        int decorBottom = loc[1] + decor.getHeight();
+
+        boolean open = false;
+        int keyboardTop = -1; // screen y of the keyboard's top edge, -1 = not known
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsets insets = decor.getRootWindowInsets();
+            if (insets != null && insets.isVisible(WindowInsets.Type.ime())) {
+                open = true;
+                int imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                if (imeBottom > 0) {
+                    keyboardTop = decorBottom - imeBottom;
+                }
+            }
+        }
+        if (keyboardTop < 0) {
+            // Older Android (or no IME inset reported): the visible frame shrinks above the keyboard
+            Rect visible = new Rect();
+            decor.getWindowVisibleDisplayFrame(visible);
+            int covered = decorBottom - visible.bottom;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                // More than the navigation bar: a keyboard
+                open = covered > decor.getHeight() * 0.15f;
+            }
+            if (open && covered > 0) {
+                keyboardTop = visible.bottom;
+            }
+        }
+
+        if (open != nineDImeOpen) {
+            nineDImeOpen = open;
+            onNineDImeChanged(open);
+        }
+        if (open) {
+            positionNineDTypedBar(keyboardTop);
+        }
+    }
+
+    private void positionNineDTypedBar(int keyboardTop) {
+        View parent = (View) nineDTypedBar.getParent();
+        if (parent == null) {
+            return;
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) nineDTypedBar.getLayoutParams();
+        int gravity;
+        int margin;
+        if (keyboardTop < 0) {
+            // Keyboard size unknown: the top of the screen is never covered by it
+            gravity = Gravity.TOP;
+            margin = 0;
+        }
+        else {
+            int[] loc = new int[2];
+            parent.getLocationOnScreen(loc);
+            int parentBottom = loc[1] + parent.getHeight();
+            margin = Math.max(0, parentBottom - keyboardTop);
+            if (margin > parent.getHeight() - nineDTypedBar.getHeight()) {
+                gravity = Gravity.TOP;
+                margin = 0;
+            }
+            else {
+                gravity = Gravity.BOTTOM;
+            }
+        }
+        if (lp.gravity != gravity || lp.bottomMargin != margin) {
+            lp.gravity = gravity;
+            lp.bottomMargin = margin;
+            nineDTypedBar.setLayoutParams(lp);
+        }
+    }
+
+    /** Keyboard up: 9D keys away (all released) and the typed-text bar shown; down: the reverse. */
+    private void onNineDImeChanged(boolean open) {
+        LimeLog.info("9D on-screen keyboard " + (open ? "shown" : "hidden"));
+        nineDTyped.setLength(0);
+        refreshNineDTypedText();
+        if (open) {
+            if (nineDOverlay != null && !isHidingOverlays) {
+                // hide() first releases every held key, latched modifier and the Camera pad
+                nineDOverlay.hide();
+                nineDKeysHiddenForIme = true;
+            }
+            nineDTypedBar.setVisibility(isHidingOverlays ? View.GONE : View.VISIBLE);
+        }
+        else {
+            nineDTypedBar.setVisibility(View.GONE);
+            if (nineDKeysHiddenForIme) {
+                nineDKeysHiddenForIme = false;
+                if (nineDOverlay != null && !isHidingOverlays && !isFinishing()) {
+                    nineDOverlay.show();
+                }
+            }
+        }
+    }
+
+    /** Echo of a key that is being sent to the PC (keyboard up only). */
+    private void echoNineDTypedKey(KeyEvent event) {
+        if (!nineDImeOpen || nineDTypedText == null) {
+            return;
+        }
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_DEL: {
+                int len = nineDTyped.length();
+                if (len > 0) {
+                    int cp = nineDTyped.codePointBefore(len);
+                    nineDTyped.setLength(len - Character.charCount(cp));
+                }
+                break;
+            }
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                // The game sends the chat line on Enter
+                nineDTyped.setLength(0);
+                break;
+            default: {
+                int c = event.getUnicodeChar();
+                if (c == 0 || (c & KeyCharacterMap.COMBINING_ACCENT) != 0 || Character.isISOControl(c)) {
+                    return;
+                }
+                appendNineDTyped(new String(Character.toChars(c)));
+                break;
+            }
+        }
+        refreshNineDTypedText();
+    }
+
+    /** Echo of text that is being sent to the PC as UTF-8 (keyboard up only). */
+    private void echoNineDTypedText(String text) {
+        if (!nineDImeOpen || nineDTypedText == null || text == null || text.isEmpty()) {
+            return;
+        }
+        StringBuilder printable = new StringBuilder();
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            if (cp == '\n' || cp == '\r') {
+                // A line break in committed text works like Enter
+                nineDTyped.setLength(0);
+                printable.setLength(0);
+            }
+            else if (!Character.isISOControl(cp)) {
+                printable.appendCodePoint(cp);
+            }
+            i += Character.charCount(cp);
+        }
+        appendNineDTyped(printable.toString());
+        refreshNineDTypedText();
+    }
+
+    private void appendNineDTyped(String s) {
+        nineDTyped.append(s);
+        int over = nineDTyped.length() - NINE_D_TYPED_MAX_CHARS;
+        if (over > 0) {
+            // Keep the end; do not split a surrogate pair
+            if (Character.isLowSurrogate(nineDTyped.charAt(over))) {
+                over++;
+            }
+            nineDTyped.delete(0, over);
+        }
+    }
+
+    private void refreshNineDTypedText() {
+        if (nineDTypedText != null) {
+            nineDTypedText.setText(nineDTyped.toString());
+            scrollNineDTypedToEnd();
+        }
+    }
+
+    private void scrollNineDTypedToEnd() {
+        if (nineDTypedBar == null) {
+            return;
+        }
+        nineDTypedBar.post(new Runnable() {
+            @Override
+            public void run() {
+                if (nineDTypedBar != null && nineDTypedText != null) {
+                    nineDTypedBar.scrollTo(Math.max(0, nineDTypedText.getWidth() - nineDTypedBar.getWidth()), 0);
+                }
+            }
+        });
     }
 
     /** 1000 * long side / short side of this window (orientation independent). */
@@ -2988,15 +3353,22 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     /** Opens (or closes) the launcher's "switch / open another client" screen on the PC. */
     private void sendClientSwitchKey() {
-        if (conn == null || quittingOnPc || isFinishing()) {
+        if (quittingOnPc || isFinishing()) {
+            return;
+        }
+        // conn is never null here (created in onCreate); what matters is a live stream
+        if (!connected) {
+            Toast.makeText(this, R.string.nd_switch_not_connected, Toast.LENGTH_SHORT).show();
             return;
         }
         key(NINE_D_CLIENT_SWITCH_VK, true, (byte) 0);
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override
             public void run() {
-                // key() skips it if the stream is already gone
-                key(NINE_D_CLIENT_SWITCH_VK, false, (byte) 0);
+                // The stream may have ended meanwhile: then there is nothing to release
+                if (connected) {
+                    key(NINE_D_CLIENT_SWITCH_VK, false, (byte) 0);
+                }
             }
         }, NINE_D_CLIENT_SWITCH_UP_DELAY_MS);
     }
@@ -3027,6 +3399,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         final Context appContext = getApplicationContext();
         Toast.makeText(appContext, R.string.nd_quit_closing, Toast.LENGTH_SHORT).show();
 
+        // 9D Remote: the session ends, so its game frame is forgotten (next start asks again)
+        final String quitPcUuid = getIntent().getStringExtra(EXTRA_PC_UUID);
+
         new Thread() {
             @Override
             public void run() {
@@ -3041,6 +3416,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                             PlatformBinding.getCryptoProvider(appContext));
                     if (!http.quitApp()) {
                         error = appContext.getString(R.string.applist_quit_fail);
+                    }
+                    else {
+                        NineDFrame.clearSession(appContext, quitPcUuid);
                     }
                 } catch (HostHttpResponseException e) {
                     error = e.getErrorCode() == 599 ?

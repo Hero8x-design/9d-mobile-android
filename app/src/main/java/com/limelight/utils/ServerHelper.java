@@ -52,9 +52,17 @@ public class ServerHelper {
         return i;
     }
 
+    /**
+     * @param nineDFrame 9D Remote game frame ({@link NineDFrame#FIT} or "WxH"), or null when it is
+     *                   unknown (resume of a session whose frame this app does not know)
+     */
     public static Intent createStartIntent(Activity parent, NvApp app, ComputerDetails computer,
-                                           ComputerManagerService.ComputerManagerBinder managerBinder) {
+                                           ComputerManagerService.ComputerManagerBinder managerBinder,
+                                           String nineDFrame) {
         Intent intent = new Intent(parent, Game.class);
+        if (nineDFrame != null) {
+            intent.putExtra(NineDFrame.EXTRA, nineDFrame);
+        }
         intent.putExtra(Game.EXTRA_HOST, computer.activeAddress.address);
         intent.putExtra(Game.EXTRA_PORT, computer.activeAddress.port);
         intent.putExtra(Game.EXTRA_HTTPS_PORT, computer.httpsPort);
@@ -75,12 +83,24 @@ public class ServerHelper {
     }
 
     public static void doStart(Activity parent, NvApp app, ComputerDetails computer,
-                               ComputerManagerService.ComputerManagerBinder managerBinder) {
+                               ComputerManagerService.ComputerManagerBinder managerBinder,
+                               String nineDFrame) {
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(parent, parent.getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
         }
-        parent.startActivity(createStartIntent(parent, app, computer, managerBinder));
+        if (managerBinder == null) {
+            Toast.makeText(parent, parent.getResources().getString(R.string.error_manager_not_running), Toast.LENGTH_LONG).show();
+            return;
+        }
+        parent.startActivity(createStartIntent(parent, app, computer, managerBinder, nineDFrame));
+    }
+
+    /** 9D Remote: resume the running session with the frame it was opened with (if known). */
+    public static void doResume(Activity parent, NvApp app, ComputerDetails computer,
+                                ComputerManagerService.ComputerManagerBinder managerBinder) {
+        doStart(parent, app, computer, managerBinder,
+                NineDFrame.sessionFrame(parent, computer.uuid, app.getAppId()));
     }
 
     public static void doNetworkTest(final Activity parent) {
@@ -130,6 +150,8 @@ public class ServerHelper {
                     httpConn = new NvHTTP(ServerHelper.getCurrentAddressFromComputer(computer), computer.httpsPort,
                             managerBinder.getUniqueId(), computer.serverCert, PlatformBinding.getCryptoProvider(parent));
                     if (httpConn.quitApp()) {
+                        // 9D Remote: the next start asks for the game frame again
+                        NineDFrame.clearSession(parent, computer.uuid);
                         message = parent.getResources().getString(R.string.applist_quit_success) + " " + app.getAppName();
                     } else {
                         message = parent.getResources().getString(R.string.applist_quit_fail) + " " + app.getAppName();

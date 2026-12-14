@@ -18,6 +18,8 @@ import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
 import com.limelight.utils.CacheHelper;
 import com.limelight.utils.Dialog;
+import com.limelight.utils.NineDFrame;
+import com.limelight.utils.NineDFramePicker;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
@@ -64,6 +66,8 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     private int lastRunningAppId;
     private boolean suspendGridUpdates;
     private boolean inForeground;
+    // 9D Remote: "Choose the game frame" dialog while it is open
+    private android.app.AlertDialog framePicker;
 
     private final static int START_OR_RESUME_ID = 1;
     private final static int QUIT_ID = 2;
@@ -412,6 +416,11 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
 
         uiHandler.removeCallbacks(autoStartTimeout);
 
+        if (framePicker != null) {
+            framePicker.dismiss();
+            framePicker = null;
+        }
+
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
 
@@ -493,14 +502,15 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 UiHelper.displayQuitConfirmationDialog(this, new Runnable() {
                     @Override
                     public void run() {
-                        startApp(app.app);
+                        // Another app was running: the 9D game starts fresh
+                        startApp(app.app, false);
                     }
                 }, null);
                 return true;
 
             case START_OR_RESUME_ID:
-                // Resume is the same as start for us
-                startApp(app.app);
+                // Only offered while this entry is the running one
+                startApp(app.app, lastRunningAppId == app.app.getAppId());
                 return true;
 
             case QUIT_ID:
@@ -677,7 +687,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 if (lastRunningAppId != 0) {
                     openContextMenu(arg1);
                 } else {
-                    startApp(app.app);
+                    startApp(app.app, false);
                 }
             }
         });
@@ -743,25 +753,54 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                     return;
                 }
                 LimeLog.info("9D auto start: " + app.getAppName() + " (" + app.getAppId() + ")");
-                // NvConnection resumes it if it is running
-                startApp(app);
+                // NvConnection resumes it if it is running (then no frame picker)
+                startApp(app, runningAppId == app.getAppId());
             }
         });
     }
 
-    private void startApp(NvApp app) {
+    /**
+     * @param resume true when the game is already running on the PC: the session keeps the
+     *               frame it was opened with, so no picker. Otherwise the user picks the frame.
+     */
+    private void startApp(final NvApp app, boolean resume) {
         // 9D Remote: nothing but the 9D entry is ever started (NvConnection checks it again
         // against the PC's live app list right before the stream starts)
         if (!NineDApp.isNineDName(app.getAppName())) {
             Toast.makeText(this, R.string.nd_only_9d_app, Toast.LENGTH_LONG).show();
             return;
         }
-        if (computer != null) {
-            PreferenceManager.getDefaultSharedPreferences(this).edit()
-                    .putString(PreferenceConfiguration.NINE_D_LAST_PC_PREF_STRING, computer.uuid)
-                    .apply();
+        if (computer == null) {
+            return;
         }
-        ServerHelper.doStart(AppView.this, app, computer, managerBinder);
+        PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putString(PreferenceConfiguration.NINE_D_LAST_PC_PREF_STRING, computer.uuid)
+                .apply();
+
+        if (resume) {
+            ServerHelper.doResume(AppView.this, app, computer, managerBinder);
+            return;
+        }
+
+        if (framePicker != null && framePicker.isShowing()) {
+            return;
+        }
+        framePicker = NineDFramePicker.show(this, computer.uuid, new NineDFramePicker.Callback() {
+            @Override
+            public void onFrameChosen(String frame) {
+                framePicker = null;
+                if (isFinishing() || computer == null) {
+                    return;
+                }
+                NineDFrame.recordLaunch(AppView.this, computer.uuid, app.getAppId(), frame);
+                ServerHelper.doStart(AppView.this, app, computer, managerBinder, frame);
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                framePicker = null;
+            }
+        });
     }
 
     public static class AppObject {

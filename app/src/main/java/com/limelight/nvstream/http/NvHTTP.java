@@ -850,7 +850,8 @@ public class NvHTTP {
             "&surroundAudioInfo=" + context.streamConfig.getAudioConfiguration().getSurroundAudioInfo() +
             "&remoteControllersBitmap=" + context.streamConfig.getAttachedGamepadMask() +
             "&gcmap=" + encodeGcmap(context.streamConfig.getAttachedGamepadMask(),
-                    context.isNvidiaServerSoftware ? 0 : context.streamConfig.getClientAspectMilli()) +
+                    context.isNvidiaServerSoftware ? 0 : context.streamConfig.getClientAspectMilli(),
+                    !context.isNvidiaServerSoftware && context.streamConfig.isNineDExactFrame()) +
             "&gcpersist="+(context.streamConfig.getPersistGamepadsAfterDisconnect() ? 1 : 0) +
             MoonBridge.getLaunchUrlQueryParameters());
         if ((verb.equals("launch") && !getXmlString(xmlStr, "gamesession", true).equals("0") ||
@@ -868,12 +869,17 @@ public class NvHTTP {
      * 9D Mobile: Sunshine only passes gcmap to the launched command (SUNSHINE_CLIENT_GCMAP),
      * so the phone screen aspect rides in the high bits: bit 30 = aspect present,
      * bits 16..29 = 1000 * long side / short side. Without an aspect the plain mask is sent.
+     *
+     * 9D Remote exact frame (MOBILE-FRAME.md 3.2): bit 31 = 1 and bits 16..29 = round(1000 * W / H)
+     * of the game client. Sent as a signed 32-bit number (negative, e.g. 1440x900 with mask 1
+     * = 0xC6400001 = -968884223). Launchers before the exact frame ignore bit 31.
      */
-    static int encodeGcmap(int mask, int aspectMilli) {
+    static int encodeGcmap(int mask, int aspectMilli, boolean exactFrame) {
         if (aspectMilli < 1000 || aspectMilli > 4000) {
             return mask;
         }
-        return (mask & 0xFFFF) | ((aspectMilli & 0x3FFF) << 16) | (1 << 30);
+        int value = (mask & 0xFFFF) | ((aspectMilli & 0x3FFF) << 16) | (1 << 30);
+        return exactFrame ? (value | 0x80000000) : value;
     }
 
     public boolean quitApp() throws IOException, XmlPullParserException {

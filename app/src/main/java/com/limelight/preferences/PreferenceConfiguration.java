@@ -673,8 +673,11 @@ public class PreferenceConfiguration {
         config.nineDKeysOpacity = Math.max(10, Math.min(100,
                 prefs.getInt(NINE_D_KEYS_OPACITY_PREF_STRING, DEFAULT_NINE_D_KEYS_OPACITY)));
         config.nineDAutoStart = prefs.getBoolean(NINE_D_AUTO_START_PREF_STRING, DEFAULT_NINE_D_AUTO_START);
-        config.nineDFill = prefs.getBoolean(NINE_D_FILL_PREF_STRING, DEFAULT_NINE_D_FILL);
-        config.nineDAutoResolution = prefs.getBoolean(NINE_D_AUTO_RES_PREF_STRING, DEFAULT_NINE_D_AUTO_RES);
+        // 9D Remote (MOBILE-FRAME.md 2): the "Fill the phone screen" and "Automatic resolution"
+        // checkboxes are replaced by the game frame picker. Its "Fit the phone screen" row is
+        // both of them on; an exact frame is set by Game from the intent. Old values are ignored.
+        config.nineDFill = DEFAULT_NINE_D_FILL;
+        config.nineDAutoResolution = DEFAULT_NINE_D_AUTO_RES;
         config.nineDCameraSpeed = readNineDCameraSpeed(prefs);
 
         if (config.nineDAutoResolution) {

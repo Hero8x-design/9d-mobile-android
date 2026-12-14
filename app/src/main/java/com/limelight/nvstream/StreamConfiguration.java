@@ -30,6 +30,8 @@ public class StreamConfiguration {
     private boolean persistGamepadsAfterDisconnect;
     // 9D Mobile: 1000 * long side / short side of the phone screen, 0 = not sent
     private int clientAspectMilli;
+    // 9D Remote: the stream is exactly the game client's size (gcmap bit 31, MOBILE-FRAME.md)
+    private boolean nineDExactFrame;
 
     public static class Builder {
         private StreamConfiguration config = new StreamConfiguration();
@@ -135,6 +137,11 @@ public class StreamConfiguration {
             return this;
         }
 
+        public StreamConfiguration.Builder setNineDExactFrame(boolean exactFrame) {
+            config.nineDExactFrame = exactFrame;
+            return this;
+        }
+
         public StreamConfiguration build() {
             return config;
         }
@@ -231,5 +238,9 @@ public class StreamConfiguration {
 
     public int getClientAspectMilli() {
         return clientAspectMilli;
+    }
+
+    public boolean isNineDExactFrame() {
+        return nineDExactFrame;
     }
 }

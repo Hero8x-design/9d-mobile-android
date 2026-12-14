@@ -1,6 +1,7 @@
 package com.limelight;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Service;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -20,6 +21,8 @@ import com.limelight.nvstream.http.PairingManager;
 import com.limelight.nvstream.wol.WakeOnLanSender;
 import com.limelight.utils.CacheHelper;
 import com.limelight.utils.Dialog;
+import com.limelight.utils.NineDFrame;
+import com.limelight.utils.NineDFramePicker;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
@@ -40,6 +43,8 @@ public class ShortcutTrampoline extends Activity {
     private int wakeHostTries = 10;
     private ComputerDetails computer;
     private SpinnerDialog blockingLoadSpinner;
+    // 9D Remote: "Choose the game frame" dialog while it is open
+    private AlertDialog framePicker;
 
     private ComputerManagerService.ComputerManagerBinder managerBinder;
 
@@ -152,29 +157,33 @@ public class ShortcutTrampoline extends Activity {
                                             if (app != null) {
                                                 // Use the host's own entry (name and HDR flag from the PC)
                                                 app = nineDApp;
-                                                if (details.runningGameId == 0 || details.runningGameId == app.getAppId()) {
-                                                    intentStack.add(ServerHelper.createStartIntent(ShortcutTrampoline.this, app, details, managerBinder));
+                                                if (details.runningGameId == app.getAppId()) {
+                                                    // 9D Remote: resume, the session keeps its frame (no picker)
+                                                    intentStack.add(ServerHelper.createStartIntent(ShortcutTrampoline.this, app, details, managerBinder,
+                                                            NineDFrame.sessionFrame(ShortcutTrampoline.this, details.uuid, app.getAppId())));
 
                                                     // Close this activity
                                                     finish();
 
                                                     // Now start the activities
                                                     startActivities(intentStack.toArray(new Intent[]{}));
+                                                } else if (details.runningGameId == 0) {
+                                                    // Fresh launch: the user picks the game frame first. The intent is
+                                                    // created now so the managerBinder can be unbound below.
+                                                    launchWithFramePicker(ServerHelper.createStartIntent(ShortcutTrampoline.this,
+                                                            app, details, managerBinder, null), details.uuid, app.getAppId());
                                                 } else {
                                                     // Create the start intent immediately, so we can safely unbind the managerBinder
                                                     // below before we return.
-                                                    final Intent startIntent = ServerHelper.createStartIntent(ShortcutTrampoline.this, app, details, managerBinder);
+                                                    final Intent startIntent = ServerHelper.createStartIntent(ShortcutTrampoline.this, app, details, managerBinder, null);
+                                                    final String pcUuid = details.uuid;
+                                                    final int appId = app.getAppId();
 
                                                     UiHelper.displayQuitConfirmationDialog(ShortcutTrampoline.this, new Runnable() {
                                                         @Override
                                                         public void run() {
-                                                            intentStack.add(startIntent);
-
-                                                            // Close this activity
-                                                            finish();
-
-                                                            // Now start the activities
-                                                            startActivities(intentStack.toArray(new Intent[]{}));
+                                                            // The other app is quit, so the 9D game starts fresh
+                                                            launchWithFramePicker(startIntent, pcUuid, appId);
                                                         }
                                                     }, new Runnable() {
                                                         @Override
@@ -206,8 +215,11 @@ public class ShortcutTrampoline extends Activity {
                                                 // activity (9D Remote: never resume another running app)
                                                 NvApp runningNineD = NineDApp.findById(hostApps, details.runningGameId);
                                                 if (runningNineD != null) {
+                                                    // Resume: no picker, the session keeps its frame
                                                     intentStack.add(ServerHelper.createStartIntent(ShortcutTrampoline.this,
-                                                            runningNineD, details, managerBinder));
+                                                            runningNineD, details, managerBinder,
+                                                            NineDFrame.sessionFrame(ShortcutTrampoline.this,
+                                                                    details.uuid, runningNineD.getAppId())));
                                                 }
 
                                                 // Now start the activities
@@ -249,6 +261,36 @@ public class ShortcutTrampoline extends Activity {
             managerBinder = null;
         }
     };
+
+    /**
+     * 9D Remote: asks for the game frame, then starts the stream with it (Cancel = nothing).
+     * UI thread; the start intent is complete except for the frame.
+     */
+    private void launchWithFramePicker(final Intent startIntent, final String pcUuid, final int appId) {
+        if (isFinishing()) {
+            return;
+        }
+        framePicker = NineDFramePicker.show(this, pcUuid, new NineDFramePicker.Callback() {
+            @Override
+            public void onFrameChosen(String frame) {
+                framePicker = null;
+                NineDFrame.putChosenFrame(ShortcutTrampoline.this, startIntent, pcUuid, appId, frame);
+                intentStack.add(startIntent);
+
+                // Close this activity
+                finish();
+
+                // Now start the activities
+                startActivities(intentStack.toArray(new Intent[]{}));
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                framePicker = null;
+                finish();
+            }
+        });
+    }
 
     /** 9D Remote: the PC's current app list (background thread), or null if it cannot be read. */
     private List<NvApp> fetchHostApps(ComputerDetails details) {
@@ -418,6 +460,11 @@ public class ShortcutTrampoline extends Activity {
         }
 
         Dialog.closeDialogs();
+
+        if (framePicker != null) {
+            framePicker.dismiss();
+            framePicker = null;
+        }
 
         if (managerBinder != null) {
             managerBinder.stopPolling();

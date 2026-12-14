@@ -283,18 +283,24 @@
     <!-- 9D Mobile: play straight into the game -->
     <string name="title_checkbox_9d_auto_start">Open the game directly</string>
     <string name="summary_checkbox_9d_auto_start">When the app starts, connect to your PC and open Cửu Long Tranh Bá right away</string>
-    <string name="title_checkbox_9d_fill_screen">Fill the phone screen</string>
-    <string name="summary_checkbox_9d_fill_screen">The PC shows the game at the phone\'s shape and the picture fills the screen (no black bars). Toggle in game with the ⛶ key</string>
-    <string name="title_checkbox_9d_auto_resolution">Automatic resolution</string>
-    <string name="summary_checkbox_9d_auto_resolution">Stream 1920x1080 (or 1280x720 on smaller screens) at 60 FPS; the resolution, FPS and bitrate settings above are ignored</string>
+    <!-- 9D Remote: game frame picker before each launch (replaces the fill / automatic resolution settings) -->
+    <string name="nd_frame_title">Choose the game frame</string>
+    <string name="nd_frame_explain">The phone shows the PC game\'s whole frame, nothing cut off. A frame with a different shape than your phone gets black bars. The PC screen switches to the frame while you play and goes back when you quit.</string>
+    <string name="nd_frame_fit">Fit the phone screen</string>
+    <string name="nd_frame_fit_summary">Full screen, no bars (game frame in your phone\'s shape)</string>
+    <string name="nd_frame_last">(last time)</string>
+    <string name="nd_fill_locked">This game frame is always shown whole, so it is not cropped to fill the screen</string>
+    <!-- 9D Remote: text bar above the on-screen keyboard -->
+    <string name="nd_typed_hint">What you type shows here</string>
     <!-- 9D Remote: only the 9D game, only PCs paired with the launcher's QR code -->
     <string name="nd_only_9d_app">9D Remote can only start Cửu Long Tranh Bá.</string>
     <string name="nd_pc_no_9d_app">This PC has no Cửu Long Tranh Bá entry. On the PC, open the 9D launcher and press \"Play on phone\", then try again.</string>
     <string name="nd_pair_scan_qr">To pair this PC, scan the QR code in the 9D launcher on the PC (\"Play on phone\" button).</string>
     <string name="nd_auto_start_not_found">Cửu Long Tranh Bá was not found on the PC. Press \"Play on phone\" in the 9D launcher on the PC</string>
     <string name="nd_auto_start_other_running">Another app is running on the PC. Tap Cửu Long Tranh Bá to close it and start the game</string>
-    <string name="nd_quit_title">Leave the game?</string>
-    <string name="nd_switch_client">Switch / open client</string>
+    <string name="nd_quit_title">Game options</string>
+    <string name="nd_switch_client">Switch / open another client</string>
+    <string name="nd_switch_not_connected">Not connected to the game yet, try again in a moment</string>
     <string name="nd_quit_game">Quit game (close it on the PC)</string>
     <string name="nd_quit_leave">Leave for now (keep it running)</string>
     <string name="nd_quit_cancel">Cancel</string>

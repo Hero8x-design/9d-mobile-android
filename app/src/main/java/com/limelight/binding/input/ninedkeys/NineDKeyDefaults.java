@@ -45,7 +45,25 @@ public final class NineDKeyDefaults {
      * line (the new Client key goes left of ⏻), so no new default lands on an old saved place.
      */
     public static final int[] RESET_IN_LAYOUT_2 = {ID_EDIT, ID_MENU, 102, 103, 104, 105, 106, 121, 122, 123};
-    public static final int LAYOUT_VERSION = 2;
+    /**
+     * Layout 3 (user 15/12): the Pick up key (110) is gone, Attack takes its big corner key and
+     * 1..5 make an arc around it, Ctrl / Alt left of the arc. Their saved places are dropped once.
+     */
+    public static final int[] RESET_IN_LAYOUT_3 = {110, 111, 112, 113, 114, 115, 116, 118, 119};
+    public static final int LAYOUT_VERSION = 3;
+
+    // Right-hand cluster, in units of the overlay height (so the arc stays round on any
+    // screen shape): Attack center distance from the right edge and from the top, its size,
+    // the arc radius / first angle / angle step of 1..5, and the Ctrl / Alt column
+    private static final float ATTACK_RIGHT = 0.16f;
+    private static final float ATTACK_Y = 0.84f;
+    private static final float ATTACK_SIZE = 0.17f;
+    private static final float SKILL_SIZE = 0.11f;
+    private static final float ARC_RADIUS = 0.31f;
+    private static final float ARC_FIRST_DEG = 190f;
+    private static final float ARC_STEP_DEG = 25f;
+    private static final float MOD_SIZE = 0.09f;
+    private static final float MOD_RIGHT = 0.595f;
 
     // Size of the small menu keys (fraction of the overlay height)
     private static final float MENU_KEY_SIZE = 0.08f;
@@ -101,16 +119,26 @@ public final class NineDKeyDefaults {
         list.add(k(102, R.string.nd_key_esc, "Esc", VK_ESCAPE, Kind.TAP, GROUP_ALWAYS, 1, 30, 10));
         list.add(k(103, R.string.nd_key_chat, "Enter", VK_RETURN, Kind.TAP, GROUP_ALWAYS, 1, 41.5f, 10));
         list.add(k(104, R.string.nd_key_camera, "", 0, Kind.CAMERA_STICK, GROUP_ALWAYS, 1, 53.5f, 26));
-        list.add(k(110, R.string.nd_key_pickup, "Space", VK_SPACE, Kind.TAP, GROUP_ALWAYS, 88, 72, 16));
-        list.add(k(111, R.string.nd_key_attack, "A", 0x41, Kind.TAP, GROUP_ALWAYS, 80, 82, 13));
-        list.add(k(112, 0, "1", 0x31, Kind.TAP, GROUP_ALWAYS, 73, 84, 11));
-        list.add(k(113, 0, "2", 0x32, Kind.TAP, GROUP_ALWAYS, 73, 68, 11));
-        list.add(k(114, 0, "3", 0x33, Kind.TAP, GROUP_ALWAYS, 79, 60, 11));
-        list.add(k(115, 0, "4", 0x34, Kind.TAP, GROUP_ALWAYS, 86, 52, 11));
-        list.add(k(116, 0, "5", 0x35, Kind.TAP, GROUP_ALWAYS, 92, 52, 11));
+        // Right-hand cluster (layout 3): Attack is the big corner key (no Pick up key any
+        // more), 1..5 make an arc around it from lower left (1) to straight above it (5),
+        // Ctrl / Alt stand left of 1 / 2. Tab and B keep their places.
+        float a = aspect > 0 ? aspect : 16f / 9f;
+        list.add(k(111, R.string.nd_key_attack, "A", 0x41, Kind.TAP, GROUP_ALWAYS,
+                rightX(ATTACK_RIGHT, ATTACK_SIZE, a), topY(ATTACK_Y, ATTACK_SIZE), ATTACK_SIZE * 100f));
+        for (int i = 0; i < 5; i++) {
+            double rad = Math.toRadians(ARC_FIRST_DEG - ARC_STEP_DEG * i);
+            float right = ATTACK_RIGHT - ARC_RADIUS * (float) Math.cos(rad);
+            float y = ATTACK_Y - ARC_RADIUS * (float) Math.sin(rad);
+            list.add(k(112 + i, 0, String.valueOf(i + 1), 0x31 + i, Kind.TAP, GROUP_ALWAYS,
+                    rightX(right, SKILL_SIZE, a), topY(y, SKILL_SIZE), SKILL_SIZE * 100f));
+        }
+        float y1 = ATTACK_Y - ARC_RADIUS * (float) Math.sin(Math.toRadians(ARC_FIRST_DEG));
+        float y2 = ATTACK_Y - ARC_RADIUS * (float) Math.sin(Math.toRadians(ARC_FIRST_DEG - ARC_STEP_DEG));
         list.add(k(117, R.string.nd_key_pk_mode, "Tab", VK_TAB, Kind.TAP, GROUP_ALWAYS, 92, 34, 10));
-        list.add(mod(118, 0, "Ctrl", VK_LCONTROL, KeyboardPacket.MODIFIER_CTRL, 66, 88, 9));
-        list.add(mod(119, R.string.nd_key_qinggong, "Alt", VK_LMENU, KeyboardPacket.MODIFIER_ALT, 66, 74, 9));
+        list.add(mod(118, 0, "Ctrl", VK_LCONTROL, KeyboardPacket.MODIFIER_CTRL,
+                rightX(MOD_RIGHT, MOD_SIZE, a), topY(y1, MOD_SIZE), MOD_SIZE * 100f));
+        list.add(mod(119, R.string.nd_key_qinggong, "Alt", VK_LMENU, KeyboardPacket.MODIFIER_ALT,
+                rightX(MOD_RIGHT, MOD_SIZE, a), topY(y2, MOD_SIZE), MOD_SIZE * 100f));
         list.add(k(120, R.string.nd_key_auto, "B", 0x42, Kind.TAP, GROUP_ALWAYS, 92, 18, 10));
 
         // Keyboard / fill / quit / client, left of ✎ on the top line (19%, 14%, 9%, 4% at 16:9).
@@ -158,6 +186,16 @@ public final class NineDKeyDefaults {
         addRow(list, state, row3, row3Hints, menuStartX, step, columns);
 
         return list;
+    }
+
+    /** Left edge (% of the width) of a key whose center is "right" heights from the right edge. */
+    private static float rightX(float right, float size, float aspect) {
+        return 100f - (right + size / 2f) * 100f / aspect;
+    }
+
+    /** Top edge (% of the height) of a key whose center is at "y" heights from the top. */
+    private static float topY(float y, float size) {
+        return (y - size / 2f) * 100f;
     }
 
     private static void addRow(List<NineDKeySpec> list, int[] state, int[][] keys, String[] hints,

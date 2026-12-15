@@ -350,6 +350,11 @@ public class NineDKeyOverlay {
                 editor.remove("k" + id);
             }
         }
+        if (version < 3) {
+            for (int id : NineDKeyDefaults.RESET_IN_LAYOUT_3) {
+                editor.remove("k" + id);
+            }
+        }
         editor.putInt(PREF_LAYOUT_VERSION, NineDKeyDefaults.LAYOUT_VERSION).apply();
         LimeLog.info("9D keys: layout " + version + " -> " + NineDKeyDefaults.LAYOUT_VERSION);
     }

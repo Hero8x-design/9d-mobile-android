@@ -46,24 +46,36 @@ public final class NineDKeyDefaults {
      */
     public static final int[] RESET_IN_LAYOUT_2 = {ID_EDIT, ID_MENU, 102, 103, 104, 105, 106, 121, 122, 123};
     /**
-     * Layout 3 (user 15/12): the Pick up key (110) is gone, Attack takes its big corner key and
-     * 1..5 make an arc around it, Ctrl / Alt left of the arc. Their saved places are dropped once.
+     * Layout 3 (user 15/12): the Pick up key (110) is gone, Attack is the big key of the
+     * right-hand cluster with 1..5 in a ring close around it and 6..0 (new ids 125..129) in an
+     * outer ring, Ctrl / Alt left of the rings; 6..0 leave menu row 3. Their saved places (and
+     * those of menu row 3) are dropped once.
      */
-    public static final int[] RESET_IN_LAYOUT_3 = {110, 111, 112, 113, 114, 115, 116, 118, 119};
+    public static final int[] RESET_IN_LAYOUT_3 = {110, 111, 112, 113, 114, 115, 116, 118, 119,
+            150, 151, 152, 153, 154, 155, 156};
     public static final int LAYOUT_VERSION = 3;
+    /** Id of the first menu row 3 key (` = 155, F2 = 156; 150..154 were 6..0 before layout 3). */
+    private static final int ID_ROW3_FIRST = 155;
+    /** First id of the outer ring keys 6, 7, 8, 9, 0 (125..129). */
+    public static final int ID_OUTER_RING = 125;
 
-    // Right-hand cluster, in units of the overlay height (so the arc stays round on any
+    // Right-hand cluster, in units of the overlay height (so the rings stay round on any
     // screen shape): Attack center distance from the right edge and from the top, its size,
-    // the arc radius / first angle / angle step of 1..5, and the Ctrl / Alt column
-    private static final float ATTACK_RIGHT = 0.16f;
-    private static final float ATTACK_Y = 0.84f;
-    private static final float ATTACK_SIZE = 0.17f;
-    private static final float SKILL_SIZE = 0.11f;
-    private static final float ARC_RADIUS = 0.31f;
-    private static final float ARC_FIRST_DEG = 190f;
-    private static final float ARC_STEP_DEG = 25f;
+    // the skill key size, the inner ring (1..5) and outer ring (6..0) radius / first angle /
+    // angle step (angles counter-clockwise from "right", the keys go clockwise), and the
+    // Ctrl / Alt column
+    private static final float ATTACK_RIGHT = 0.22f;
+    private static final float ATTACK_Y = 0.78f;
+    private static final float ATTACK_SIZE = 0.15f;
+    private static final float SKILL_SIZE = 0.10f;
+    private static final float INNER_RADIUS = 0.16f;
+    private static final float INNER_FIRST_DEG = 225f;
+    private static final float INNER_STEP_DEG = 45f;
+    private static final float OUTER_RADIUS = 0.285f;
+    private static final float OUTER_FIRST_DEG = 207f;
+    private static final float OUTER_STEP_DEG = 36f;
     private static final float MOD_SIZE = 0.09f;
-    private static final float MOD_RIGHT = 0.595f;
+    private static final float MOD_RIGHT = 0.63f;
 
     // Size of the small menu keys (fraction of the overlay height)
     private static final float MENU_KEY_SIZE = 0.08f;
@@ -119,26 +131,31 @@ public final class NineDKeyDefaults {
         list.add(k(102, R.string.nd_key_esc, "Esc", VK_ESCAPE, Kind.TAP, GROUP_ALWAYS, 1, 30, 10));
         list.add(k(103, R.string.nd_key_chat, "Enter", VK_RETURN, Kind.TAP, GROUP_ALWAYS, 1, 41.5f, 10));
         list.add(k(104, R.string.nd_key_camera, "", 0, Kind.CAMERA_STICK, GROUP_ALWAYS, 1, 53.5f, 26));
-        // Right-hand cluster (layout 3): Attack is the big corner key (no Pick up key any
-        // more), 1..5 make an arc around it from lower left (1) to straight above it (5),
-        // Ctrl / Alt stand left of 1 / 2. Tab and B keep their places.
+        // Right-hand cluster (layout 3): no Pick up key any more. Attack is the big key, 1..5
+        // make a ring close around it from lower left (1) over the top to upper right (5),
+        // 6..0 an outer ring the same way, Ctrl / Alt stand left of 6 / 7. Tab and B keep
+        // their places.
         float a = aspect > 0 ? aspect : 16f / 9f;
         list.add(k(111, R.string.nd_key_attack, "A", 0x41, Kind.TAP, GROUP_ALWAYS,
                 rightX(ATTACK_RIGHT, ATTACK_SIZE, a), topY(ATTACK_Y, ATTACK_SIZE), ATTACK_SIZE * 100f));
         for (int i = 0; i < 5; i++) {
-            double rad = Math.toRadians(ARC_FIRST_DEG - ARC_STEP_DEG * i);
-            float right = ATTACK_RIGHT - ARC_RADIUS * (float) Math.cos(rad);
-            float y = ATTACK_Y - ARC_RADIUS * (float) Math.sin(rad);
-            list.add(k(112 + i, 0, String.valueOf(i + 1), 0x31 + i, Kind.TAP, GROUP_ALWAYS,
-                    rightX(right, SKILL_SIZE, a), topY(y, SKILL_SIZE), SKILL_SIZE * 100f));
+            // Inner ring: keys 1..5 (VK '1'..'5')
+            addRingKey(list, 112 + i, String.valueOf(i + 1), 0x31 + i,
+                    INNER_RADIUS, INNER_FIRST_DEG - INNER_STEP_DEG * i, a);
         }
-        float y1 = ATTACK_Y - ARC_RADIUS * (float) Math.sin(Math.toRadians(ARC_FIRST_DEG));
-        float y2 = ATTACK_Y - ARC_RADIUS * (float) Math.sin(Math.toRadians(ARC_FIRST_DEG - ARC_STEP_DEG));
+        for (int i = 0; i < 5; i++) {
+            // Outer ring: keys 6, 7, 8, 9, 0 (VK '6'..'9', '0')
+            int digit = (i + 6) % 10;
+            addRingKey(list, ID_OUTER_RING + i, String.valueOf(digit), 0x30 + digit,
+                    OUTER_RADIUS, OUTER_FIRST_DEG - OUTER_STEP_DEG * i, a);
+        }
+        float y6 = ATTACK_Y - OUTER_RADIUS * (float) Math.sin(Math.toRadians(OUTER_FIRST_DEG));
+        float y7 = ATTACK_Y - OUTER_RADIUS * (float) Math.sin(Math.toRadians(OUTER_FIRST_DEG - OUTER_STEP_DEG));
         list.add(k(117, R.string.nd_key_pk_mode, "Tab", VK_TAB, Kind.TAP, GROUP_ALWAYS, 92, 34, 10));
         list.add(mod(118, 0, "Ctrl", VK_LCONTROL, KeyboardPacket.MODIFIER_CTRL,
-                rightX(MOD_RIGHT, MOD_SIZE, a), topY(y1, MOD_SIZE), MOD_SIZE * 100f));
+                rightX(MOD_RIGHT, MOD_SIZE, a), topY(y6, MOD_SIZE), MOD_SIZE * 100f));
         list.add(mod(119, R.string.nd_key_qinggong, "Alt", VK_LMENU, KeyboardPacket.MODIFIER_ALT,
-                rightX(MOD_RIGHT, MOD_SIZE, a), topY(y2, MOD_SIZE), MOD_SIZE * 100f));
+                rightX(MOD_RIGHT, MOD_SIZE, a), topY(y7, MOD_SIZE), MOD_SIZE * 100f));
         list.add(k(120, R.string.nd_key_auto, "B", 0x42, Kind.TAP, GROUP_ALWAYS, 92, 18, 10));
 
         // Keyboard / fill / quit / client, left of ✎ on the top line (19%, 14%, 9%, 4% at 16:9).
@@ -173,19 +190,32 @@ public final class NineDKeyDefaults {
         };
         String[] row2Hints = {"K", "]", "J", "P", "W", "E", "T", "V", "F5", "F12"};
 
+        // Row 3 had 6, 7, 8, 9, 0 (ids 150..154) before layout 3: they are on the outer ring
+        // now, so only ` and F2 are left (ids 155, 156 as before). A shorter menu also keeps
+        // its last line clear of the rings on squarish screens.
         int[][] row3 = {
-                {0, 0x36}, {0, 0x37}, {0, 0x38}, {0, 0x39}, {0, 0x30},
                 {R.string.nd_key_bar_swap, VK_OEM_3}, {0, VK_F2},
         };
-        String[] row3Hints = {"6", "7", "8", "9", "0", "`", "F2"};
+        String[] row3Hints = {"`", "F2"};
 
         // Ids stay 130.. in the same order whatever the wrapping (saved positions use them)
         int[] state = {130, 0}; // next id, next line
         addRow(list, state, row1, row1Hints, menuStartX, step, columns);
         addRow(list, state, row2, row2Hints, menuStartX, step, columns);
+        state[0] = ID_ROW3_FIRST;
         addRow(list, state, row3, row3Hints, menuStartX, step, columns);
 
         return list;
+    }
+
+    /** One skill key on a ring around Attack ("deg" counter-clockwise from "right"). */
+    private static void addRingKey(List<NineDKeySpec> list, int id, String hint, int vk,
+                                   float radius, float deg, float aspect) {
+        double rad = Math.toRadians(deg);
+        float right = ATTACK_RIGHT - radius * (float) Math.cos(rad);
+        float y = ATTACK_Y - radius * (float) Math.sin(rad);
+        list.add(k(id, 0, hint, vk, Kind.TAP, GROUP_ALWAYS,
+                rightX(right, SKILL_SIZE, aspect), topY(y, SKILL_SIZE), SKILL_SIZE * 100f));
     }
 
     /** Left edge (% of the width) of a key whose center is "right" heights from the right edge. */

@@ -380,10 +380,17 @@
     <string name="summary_about_credit">9D Remote is a modified version of Moonlight for Android (moonlight-stream.org), free software under the GNU GPL v3. It is not made or endorsed by the Moonlight team.</string>
     <string name="title_source_code">Source code (GPLv3)</string>
     <string name="summary_source_code">View the full 9D Remote source code</string>
+    <string name="nd_title_license">License: GNU GPL v3</string>
+    <string name="nd_summary_license">Read the full text of the GNU General Public License v3</string>
+    <string name="nd_title_privacy">Privacy policy</string>
+    <string name="nd_summary_privacy">View the 9D Remote privacy policy</string>
+    <string name="nd_title_version">Version</string>
     <!-- Links (not translated). nd_url_source is a PLACEHOLDER until the source is published. -->
     <string name="nd_url_help" translatable="false">https://ninedragons.online/</string>
     <string name="nd_url_moonlight" translatable="false">https://moonlight-stream.org/</string>
     <string name="nd_url_source" translatable="false">https://ninedragons.online/9d-mobile/source</string>
+    <string name="nd_url_privacy" translatable="false">https://ninedragons.online/9d-mobile/privacy</string>
+    <string name="nd_url_license" translatable="false">https://www.gnu.org/licenses/gpl-3.0.html</string>
 
     <!-- Toasts -->
     <string name="toast_controller_type_changed">Gamepad type may be changed due to motion sensor emulation</string>

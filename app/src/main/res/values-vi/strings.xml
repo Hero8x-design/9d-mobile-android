@@ -249,6 +249,11 @@
     <string name="summary_about_credit">9D Remote là bản sửa đổi của Moonlight cho Android (moonlight-stream.org), phần mềm tự do theo giấy phép GNU GPL v3. Không do nhóm Moonlight làm hay bảo trợ.</string>
     <string name="title_source_code">Mã nguồn (GPLv3)</string>
     <string name="summary_source_code">Xem toàn bộ mã nguồn 9D Remote</string>
+    <string name="nd_title_license">Giấy phép: GNU GPL v3</string>
+    <string name="nd_summary_license">Đọc toàn văn Giấy phép Công cộng GNU phiên bản 3</string>
+    <string name="nd_title_privacy">Chính sách quyền riêng tư</string>
+    <string name="nd_summary_privacy">Xem chính sách quyền riêng tư của 9D Remote</string>
+    <string name="nd_title_version">Phiên bản</string>
 
     <!-- 9D Mobile: cài đặt nút phím 9D -->
     <string name="title_checkbox_show_9d_keys">Hiện nút phím 9D</string>

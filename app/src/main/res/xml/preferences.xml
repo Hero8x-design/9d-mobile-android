@@ -328,5 +328,19 @@
             android:title="@string/title_source_code"
             android:summary="@string/summary_source_code"
             url="@string/nd_url_source"/>
+        <com.limelight.preferences.WebLauncherPreference
+            android:title="@string/nd_title_privacy"
+            android:summary="@string/nd_summary_privacy"
+            url="@string/nd_url_privacy"/>
+        <com.limelight.preferences.WebLauncherPreference
+            android:title="@string/nd_title_license"
+            android:summary="@string/nd_summary_license"
+            url="@string/nd_url_license"/>
+        <!-- Summary (versionName + versionCode) is filled in by StreamSettings.SettingsFragment -->
+        <Preference
+            android:key="nd_about_version"
+            android:title="@string/nd_title_version"
+            android:selectable="false"
+            android:persistent="false"/>
     </PreferenceCategory>
 </PreferenceScreen>

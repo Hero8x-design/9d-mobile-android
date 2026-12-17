@@ -23,6 +23,7 @@ import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.nvstream.mdns.MdnsComputer;
 import com.limelight.nvstream.mdns.MdnsDiscoveryListener;
+import com.limelight.ninedm.QrPayload;
 import com.limelight.utils.CacheHelper;
 import com.limelight.utils.NetHelper;
 import com.limelight.utils.NineDFrame;
@@ -767,12 +768,29 @@ public class ComputerManagerService extends Service {
     }
 
     private boolean pollComputer(ComputerDetails details) throws InterruptedException {
+        // 9D Remote: a Tailscale address left in the local slot by an older poll (see below)
+        // duplicates vpnAddress/manualAddress and would be tried before the LAN address
+        if (details.localAddress != null && QrPayload.isTailscaleIPv4(details.localAddress.address) &&
+                (details.localAddress.equals(details.vpnAddress) || details.localAddress.equals(details.manualAddress))) {
+            details.localAddress = null;
+        }
+
         // Poll all addresses in parallel to speed up the process
         LimeLog.info("Starting parallel poll for "+details.name+" ("+details.localAddress +", "+details.remoteAddress +", "+details.manualAddress+", "+details.ipv6Address+", "+details.vpnAddress+")");
         ComputerDetails polledDetails = parallelPollPc(details);
         LimeLog.info("Parallel poll for "+details.name+" returned address: "+details.activeAddress);
 
         if (polledDetails != null) {
+            // 9D Remote: Sunshine reports as LocalIP the address the request arrived on, so a
+            // poll through Tailscale returns 100.x. Keep it out of localAddress (polled first):
+            // the Tailscale address is already in vpnAddress or manualAddress, and storing it
+            // here would keep the app on Tailscale at home instead of the LAN address.
+            if (polledDetails.localAddress != null &&
+                    (QrPayload.isTailscaleIPv4(polledDetails.localAddress.address) ||
+                            polledDetails.localAddress.equals(details.vpnAddress))) {
+                polledDetails.localAddress = null;
+            }
+
             details.update(polledDetails);
             return true;
         }

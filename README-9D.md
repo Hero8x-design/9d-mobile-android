@@ -37,6 +37,13 @@ Android: PC chạy game và Sunshine, điện thoại nhận hình và gửi tha
   là 2 lần); lúc ngón tay dừng mà con trỏ đã trôi ≥35% giới hạn thì đặt lại luôn (không thấy khựng), nhấn lại ngay
   khi ngón tay đi tiếp. Bàn phím Android 11+: nếu sau ~750 ms vẫn chưa lên thì gọi toggleSoftInput 1 lần.
 
+### Chơi xa nhà qua Tailscale (1.2.4)
+
+Cài **Tailscale** trên PC và điện thoại, đăng nhập cùng 1 tài khoản, rồi quét mã QR của launcher 1 lần ở nhà.
+App nhớ thêm địa chỉ Tailscale (100.64.0.0/10) có trong mã QR (lưu riêng, không ghi đè địa chỉ LAN). Khi ra ngoài
+(4G, mạng khác) chỉ cần bật Tailscale trên điện thoại: app hỏi địa chỉ LAN, địa chỉ thủ công, rồi địa chỉ Tailscale.
+Không cần mở cổng router, UPnP hay IP công khai. Quét lại mã QR không có địa chỉ 100.x thì địa chỉ Tailscale cũ được giữ.
+
 ## Tự build
 
 Cần Android Studio (hoặc JDK 17 trở lên + Android SDK + NDK `29.0.14206865`).
@@ -104,6 +111,14 @@ tablets: the PC runs the game and Sunshine, the device shows the video and sends
   meanwhile is kept and caught up at 1.5x the finger speed (was 2x); when the finger rests after using >= 35% of the
   limit the cursor is re-parked right away (no visible stop) and the button pressed again as the finger moves on.
   Keyboard on Android 11+: still not up after ~750 ms -> one toggleSoftInput fallback.
+
+### Away-from-home play via Tailscale (1.2.4)
+
+Install **Tailscale** on the PC and the phone, signed in to the same account, and scan the launcher's QR code once at
+home. The app also remembers the Tailscale address (100.64.0.0/10) found in the code (stored on its own, the LAN address
+is not overwritten). Away from home (4G, another network) just turn Tailscale on in the phone: the app tries the LAN
+address, the manual address, then the Tailscale address. No router port forwarding, UPnP or public IP needed. Scanning
+again a code without a 100.x address keeps the saved Tailscale address.
 
 ## Building
 

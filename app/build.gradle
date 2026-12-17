@@ -106,8 +106,8 @@ android {
 
         // 9D Mobile: app rieng (applicationId moi) nen danh so lai tu dau.
         // Dua tren Moonlight 12.2 (versionCode 315).
-        versionName "1.2.3"
-        versionCode = 7
+        versionName "1.2.4"
+        versionCode = 8
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'

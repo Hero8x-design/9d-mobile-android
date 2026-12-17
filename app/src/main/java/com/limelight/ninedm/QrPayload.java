@@ -196,6 +196,33 @@ public final class QrPayload {
                 || (b[0] == 169 && b[1] == 254);
     }
 
+    /** True for a dotted IPv4 literal in 100.64/10 (the range Tailscale gives its devices) */
+    public static boolean isTailscaleIPv4(String host) {
+        if (host == null || !isLanIPv4(host)) {
+            return false;
+        }
+        String[] parts = host.split("\\.");
+        int b0 = Integer.parseInt(parts[0]);
+        int b1 = Integer.parseInt(parts[1]);
+        return b0 == 100 && b1 >= 64 && b1 <= 127;
+    }
+
+    /**
+     * The first Tailscale (100.64/10) host of this code that is not foundHost, or null.
+     * Returns null when foundHost is itself a Tailscale address: that one is already stored.
+     */
+    public String tailscaleHostBesides(String foundHost) {
+        if (isTailscaleIPv4(foundHost)) {
+            return null;
+        }
+        for (String host : hosts) {
+            if (!host.equals(foundHost) && isTailscaleIPv4(host)) {
+                return host;
+            }
+        }
+        return null;
+    }
+
     private static String stripControl(String s) {
         StringBuilder sb = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {

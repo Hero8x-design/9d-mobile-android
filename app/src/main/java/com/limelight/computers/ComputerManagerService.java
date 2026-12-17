@@ -312,6 +312,48 @@ public class ComputerManagerService extends Service {
                 }
             }
         }
+
+        public void setVpnAddress(String uuid, ComputerDetails.AddressTuple vpnAddress) {
+            ComputerManagerService.this.setVpnAddress(uuid, vpnAddress);
+        }
+    }
+
+    /**
+     * 9D Remote: remember the Tailscale address of a known PC (from its launcher QR) without
+     * contacting it. It is usually unreachable while the phone is at home; polls check the
+     * UUID, so a wrong address can never stand in for another PC.
+     */
+    private void setVpnAddress(String uuid, ComputerDetails.AddressTuple vpnAddress) {
+        if (uuid == null || vpnAddress == null || !getLocalDatabaseReference()) {
+            return;
+        }
+
+        synchronized (pollingTuples) {
+            for (PollingTuple tuple : pollingTuples) {
+                if (uuid.equals(tuple.computer.uuid)) {
+                    // The network lock keeps a concurrent poll from writing the DB row
+                    // back without this address
+                    synchronized (tuple.networkLock) {
+                        tuple.computer.vpnAddress = vpnAddress;
+                        saveVpnAddress(uuid, vpnAddress);
+                    }
+                    releaseLocalDatabaseReference();
+                    return;
+                }
+            }
+        }
+
+        // Not polled (should not happen after addComputerBlocking): still update its DB row
+        saveVpnAddress(uuid, vpnAddress);
+        releaseLocalDatabaseReference();
+    }
+
+    private void saveVpnAddress(String uuid, ComputerDetails.AddressTuple vpnAddress) {
+        ComputerDetails existingComputer = dbManager.getComputerByUUID(uuid);
+        if (existingComputer != null) {
+            existingComputer.vpnAddress = vpnAddress;
+            dbManager.updateComputer(existingComputer);
+        }
     }
 
     @Override
@@ -638,6 +680,7 @@ public class ComputerManagerService extends Service {
     private ComputerDetails parallelPollPc(ComputerDetails details) throws InterruptedException {
         ParallelPollTuple localInfo = new ParallelPollTuple(details.localAddress, details);
         ParallelPollTuple manualInfo = new ParallelPollTuple(details.manualAddress, details);
+        ParallelPollTuple vpnInfo = new ParallelPollTuple(details.vpnAddress, details);
         ParallelPollTuple remoteInfo = new ParallelPollTuple(details.remoteAddress, details);
         ParallelPollTuple ipv6Info = new ParallelPollTuple(details.ipv6Address, details);
 
@@ -646,6 +689,7 @@ public class ComputerManagerService extends Service {
         HashSet<ComputerDetails.AddressTuple> uniqueAddresses = new HashSet<>();
         startParallelPollThread(localInfo, uniqueAddresses);
         startParallelPollThread(manualInfo, uniqueAddresses);
+        startParallelPollThread(vpnInfo, uniqueAddresses);
         startParallelPollThread(remoteInfo, uniqueAddresses);
         startParallelPollThread(ipv6Info, uniqueAddresses);
 
@@ -671,6 +715,18 @@ public class ComputerManagerService extends Service {
                 if (manualInfo.returnedDetails != null) {
                     manualInfo.returnedDetails.activeAddress = manualInfo.address;
                     return manualInfo.returnedDetails;
+                }
+            }
+
+            // 9D Remote: now the Tailscale address (away from home)
+            synchronized (vpnInfo) {
+                while (!vpnInfo.complete) {
+                    vpnInfo.wait();
+                }
+
+                if (vpnInfo.returnedDetails != null) {
+                    vpnInfo.returnedDetails.activeAddress = vpnInfo.address;
+                    return vpnInfo.returnedDetails;
                 }
             }
 
@@ -702,6 +758,7 @@ public class ComputerManagerService extends Service {
             // interrupted by an attempt to stop polling.
             localInfo.interrupt();
             manualInfo.interrupt();
+            vpnInfo.interrupt();
             remoteInfo.interrupt();
             ipv6Info.interrupt();
         }
@@ -711,7 +768,7 @@ public class ComputerManagerService extends Service {
 
     private boolean pollComputer(ComputerDetails details) throws InterruptedException {
         // Poll all addresses in parallel to speed up the process
-        LimeLog.info("Starting parallel poll for "+details.name+" ("+details.localAddress +", "+details.remoteAddress +", "+details.manualAddress+", "+details.ipv6Address+")");
+        LimeLog.info("Starting parallel poll for "+details.name+" ("+details.localAddress +", "+details.remoteAddress +", "+details.manualAddress+", "+details.ipv6Address+", "+details.vpnAddress+")");
         ComputerDetails polledDetails = parallelPollPc(details);
         LimeLog.info("Parallel poll for "+details.name+" returned address: "+details.activeAddress);
 

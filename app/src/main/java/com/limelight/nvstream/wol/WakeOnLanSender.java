@@ -70,6 +70,7 @@ public class WakeOnLanSender {
             for (ComputerDetails.AddressTuple address : new ComputerDetails.AddressTuple[] {
                     computer.localAddress, computer.remoteAddress,
                     computer.manualAddress, computer.ipv6Address,
+                    computer.vpnAddress,
             }) {
                 if (address == null) {
                     continue;

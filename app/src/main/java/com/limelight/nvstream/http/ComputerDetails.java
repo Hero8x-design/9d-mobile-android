@@ -64,6 +64,9 @@ public class ComputerDetails {
     public AddressTuple remoteAddress;
     public AddressTuple manualAddress;
     public AddressTuple ipv6Address;
+    // 9D Remote: Tailscale (100.64/10) address from the launcher QR, used away from home.
+    // Kept apart from localAddress/manualAddress because serverinfo and re-scans overwrite those.
+    public AddressTuple vpnAddress;
     public String macAddress;
     public X509Certificate serverCert;
 
@@ -134,6 +137,9 @@ public class ComputerDetails {
         if (details.ipv6Address != null) {
             this.ipv6Address = details.ipv6Address;
         }
+        if (details.vpnAddress != null) {
+            this.vpnAddress = details.vpnAddress;
+        }
         if (details.macAddress != null && !details.macAddress.equals("00:00:00:00:00:00")) {
             this.macAddress = details.macAddress;
         }
@@ -159,6 +165,7 @@ public class ComputerDetails {
         str.append("Remote Address: ").append(remoteAddress).append("\n");
         str.append("IPv6 Address: ").append(ipv6Address).append("\n");
         str.append("Manual Address: ").append(manualAddress).append("\n");
+        str.append("Tailscale Address: ").append(vpnAddress).append("\n");
         str.append("MAC Address: ").append(macAddress).append("\n");
         str.append("Pair State: ").append(pairState).append("\n");
         str.append("Running Game ID: ").append(runningGameId).append("\n");

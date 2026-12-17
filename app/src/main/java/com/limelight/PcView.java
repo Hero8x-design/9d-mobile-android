@@ -822,6 +822,19 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     e.printStackTrace();
                 }
             }
+
+            // Away-from-home play: also keep the PC's Tailscale address from the code (not
+            // contacted now, it is often unreachable at home). A code without one keeps the
+            // address saved by an earlier scan.
+            if (found != null) {
+                String vpnHost = payload.tailscaleHostBesides(foundHost);
+                if (vpnHost != null) {
+                    ComputerDetails.AddressTuple vpnAddress =
+                            new ComputerDetails.AddressTuple(vpnHost, payload.port);
+                    found.vpnAddress = vpnAddress;
+                    binder.setVpnAddress(found.uuid, vpnAddress);
+                }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {

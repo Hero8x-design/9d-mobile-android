@@ -47,6 +47,7 @@ app/.externalNativeBuild/
 libs/
 # 9D Mobile: release keystore settings (never commit)
 keystore.properties
+keystore.properties.*
 *.jks
 *.keystore
 # 9D Mobile: local backup copies made while editing

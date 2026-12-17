@@ -51,16 +51,17 @@ git checkout 9d-mobile
 ### Bản phát hành có chữ ký
 
 Keystore phát hành do chủ app tạo và **cất ngoài repo**. Tạo file `keystore.properties` ở thư mục gốc repo
-(đã nằm trong `.gitignore`, không bao giờ commit):
+(đã nằm trong `.gitignore`, không bao giờ commit), chỉ ghi đường dẫn khóa và tên khóa, **không ghi mật khẩu**:
 
 ```properties
-storeFile=D:/duong/dan/ngoai/repo/9dmobile-release.jks
-storePassword=...
-keyAlias=...
-keyPassword=...
+storeFile=D:/duong/dan/ngoai/repo/9dremote-release.jks
+keyAlias=9dremote
 ```
 
-Rồi chạy `./gradlew assembleNonRootRelease`. Không có file này thì APK release ra bản chưa ký.
+Mật khẩu chỉ đưa cho gradle qua biến môi trường lúc dựng: `NINED_KS_PASSWORD` (mật khẩu keystore) và
+`NINED_KEY_PASSWORD` (mật khẩu khóa, bỏ trống thì dùng luôn mật khẩu keystore), rồi chạy
+`./gradlew assembleNonRootRelease`. Không có file `keystore.properties` thì APK release ra bản chưa ký.
+(Các dòng `storePassword=` / `keyPassword=` cũ trong file vẫn được nhận để tương thích, nhưng đừng dùng vì lộ mật khẩu.)
 Mất keystore = không cập nhật được app đã cài, nên hãy sao lưu nó (và mật khẩu) ở nơi an toàn.
 
 Không commit: `keystore.properties`, `*.jks`, `*.keystore`, `local.properties` (đã có trong `.gitignore`).
@@ -116,8 +117,10 @@ git checkout 9d-mobile
 ```
 
 **Signed release**: the release keystore is created and kept by the app owner **outside the repo**. Put its location in a
-git-ignored `keystore.properties` at the repo root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), then run
-`./gradlew assembleNonRootRelease`. Without that file the release APK is unsigned. Back up the keystore and its passwords:
+git-ignored `keystore.properties` at the repo root with only `storeFile` and `keyAlias` (no passwords on disk), pass the
+passwords through the environment variables `NINED_KS_PASSWORD` and `NINED_KEY_PASSWORD` (defaults to the keystore
+password), then run `./gradlew assembleNonRootRelease`. Without that file the release APK is unsigned. Legacy
+`storePassword`/`keyPassword` entries in the file are still honoured but should not be used. Back up the keystore and its passwords:
 losing it means installed apps can no longer be updated.
 
 Never commit `keystore.properties`, `*.jks`, `*.keystore` or `local.properties` (all in `.gitignore`).

@@ -177,21 +177,39 @@ android {
     }
 
     // 9D Mobile: release signing. The keystore is created and kept by the owner,
-    // OUTSIDE this repo. Put its location in <repo>/keystore.properties
-    // (git-ignored): storeFile=, storePassword=, keyAlias=, keyPassword=
-    // Without that file the release APK is built unsigned.
+    // OUTSIDE this repo (see D:\9D-Mobile\android-signing). Its location is in
+    // <repo>/keystore.properties (git-ignored): storeFile=, keyAlias=
+    // The passwords are NOT stored on disk: they come from the environment
+    // variables NINED_KS_PASSWORD (keystore) and NINED_KEY_PASSWORD (key; defaults
+    // to the keystore password), set only for the gradle process by
+    // android-signing\dung-apk-phat-hanh.ps1. For backwards compatibility,
+    // storePassword=/keyPassword= in keystore.properties still win if present.
+    // Without keystore.properties the release APK is built unsigned.
     def ksPropsFile = rootProject.file('keystore.properties')
     def ksProps = new Properties()
     if (ksPropsFile.exists()) {
         ksPropsFile.withInputStream { ksProps.load(it) }
     }
+    def ksStorePassword = ksProps['storePassword'] ?: System.getenv('NINED_KS_PASSWORD')
+    def ksKeyPassword = ksProps['keyPassword'] ?: (System.getenv('NINED_KEY_PASSWORD') ?: ksStorePassword)
+    def ksReady = ksPropsFile.exists() && ksProps['storeFile'] && ksProps['keyAlias']
+    if (ksReady && !ksStorePassword) {
+        // Only fail when a release task is actually requested, so debug builds
+        // and IDE sync keep working without the password.
+        gradle.taskGraph.whenReady { graph ->
+            if (graph.allTasks.any { it.name.toLowerCase().contains('release') && it.project == project }) {
+                throw new GradleException("keystore.properties found but no signing password: " +
+                        "set NINED_KS_PASSWORD (use android-signing\\dung-apk-phat-hanh.ps1)")
+            }
+        }
+    }
     signingConfigs {
         release {
-            if (ksPropsFile.exists()) {
+            if (ksReady) {
                 storeFile file(ksProps['storeFile'])
-                storePassword ksProps['storePassword']
+                storePassword ksStorePassword
                 keyAlias ksProps['keyAlias']
-                keyPassword ksProps['keyPassword']
+                keyPassword ksKeyPassword
             }
         }
     }
@@ -237,7 +255,7 @@ android {
             // suffix is no longer needed.
             resValue "string", "app_label", "9D Remote"
             resValue "string", "app_label_root", "9D Remote Root"
-            if (ksPropsFile.exists()) {
+            if (ksReady) {
                 signingConfig signingConfigs.release
             }
 

@@ -768,10 +768,14 @@ public class ComputerManagerService extends Service {
     }
 
     private boolean pollComputer(ComputerDetails details) throws InterruptedException {
-        // 9D Remote: a Tailscale address left in the local slot by an older poll (see below)
-        // duplicates vpnAddress/manualAddress and would be tried before the LAN address
-        if (details.localAddress != null && QrPayload.isTailscaleIPv4(details.localAddress.address) &&
-                (details.localAddress.equals(details.vpnAddress) || details.localAddress.equals(details.manualAddress))) {
+        // 9D Remote: a Tailscale (100.64/10) address left in the local slot by an older poll (see
+        // below) would be tried before the LAN address, and if it is stale every poll waits for it
+        // to time out. Never keep one there: move it to vpnAddress when that slot is still empty
+        // (so it is not lost), otherwise just drop it from the local slot.
+        if (details.localAddress != null && QrPayload.isTailscaleIPv4(details.localAddress.address)) {
+            if (details.vpnAddress == null && !details.localAddress.equals(details.manualAddress)) {
+                details.vpnAddress = details.localAddress;
+            }
             details.localAddress = null;
         }
 
